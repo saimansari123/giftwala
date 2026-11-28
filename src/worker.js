@@ -33,6 +33,7 @@ const json = (data, status = 200, extraHeaders = {}) => new Response(JSON.string
     ...extraHeaders
   }
 });
+const emailEsc = (v='') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const body = async req => {
   try { return await req.json(); }
@@ -441,6 +442,8 @@ export default {
           ).all();
           return json(mapRows(r.results, true));
         } catch (e) {
+          const itemRows = cleanItems.map(x => `<tr><td style="padding:12px;border-bottom:1px solid #eee"><b>${emailEsc(x.name)}</b><br><span style="color:#777">Qty ${x.quantity}</span></td><td style="padding:12px;border-bottom:1px solid #eee;text-align:right">Rs. ${Number(x.price*x.quantity).toLocaleString('en-PK')}</td></tr>`).join('');
+          const emailHtml = `<div style="margin:0;background:#f5f2eb;padding:28px 12px;font-family:Arial,sans-serif;color:#211d17"><div style="max-width:680px;margin:auto;background:#fff;border:1px solid #e5dccb;border-radius:14px;overflow:hidden"><div style="background:#17130e;padding:24px 28px;color:#f4c451"><div style="font-size:22px;font-weight:700">GiftWALA</div><div style="font-size:12px;letter-spacing:2px;color:#d9c9a5">NEW ORDER NOTIFICATION</div></div><div style="padding:24px 28px"><h1 style="font-size:22px;margin:0">Order ${emailEsc(id)}</h1><h2 style="font-size:14px;margin:24px 0 10px;color:#9a7414">CUSTOMER DETAILS</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:6px 0;color:#777;width:130px">Name</td><td style="padding:6px 0"><b>${emailEsc(custName)}</b></td></tr><tr><td style="padding:6px 0;color:#777">WhatsApp</td><td style="padding:6px 0"><a href="https://wa.me/${emailEsc(String(custPhone).replace(/\\D/g,''))}">${emailEsc(custPhone)}</a></td></tr><tr><td style="padding:6px 0;color:#777">Email</td><td style="padding:6px 0">${emailEsc(custEmail||'-')}</td></tr><tr><td style="padding:6px 0;color:#777">City</td><td style="padding:6px 0">${emailEsc(custCity)}</td></tr><tr><td style="padding:6px 0;color:#777">Address</td><td style="padding:6px 0">${emailEsc(custAddress)}</td></tr></table><h2 style="font-size:14px;margin:24px 0 10px;color:#9a7414">ORDER ITEMS</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${itemRows}</table><div style="margin-top:18px;border-top:1px solid #eee;padding-top:12px;font-size:14px"><p>Subtotal: Rs. ${Number(subtotal).toLocaleString('en-PK')}</p><p>Discount: Rs. ${Number(discount).toLocaleString('en-PK')}</p><p>Delivery: Rs. ${Number(deliveryFee).toLocaleString('en-PK')}</p><p style="border-top:2px solid #dba83d;padding-top:12px;font-size:18px;font-weight:700">Total: Rs. ${Number(total).toLocaleString('en-PK')}</p></div><h2 style="font-size:14px;margin:24px 0 10px;color:#9a7414">PAYMENT & NOTES</h2><p><b>Method:</b> ${emailEsc(paymentMethod)}</p><p><b>Reference:</b> ${emailEsc(paymentReference||'-')}</p><p><b>Notes:</b> ${emailEsc(custMessage||'-')}</p></div><div style="padding:16px 28px;background:#faf8f3;color:#777;font-size:12px">Confirm the design with the customer on WhatsApp before production.</div></div></div>`;
           try {
             // Migration 0014 (city) not applied yet: retry without city.
             const r = await env.DB.prepare(
@@ -661,7 +664,7 @@ export default {
             await fetch('https://api.resend.com/emails', {
               method: 'POST',
               headers: {'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json'},
-              body: JSON.stringify({from:'GiftWALA Orders <orders@giftwalapk.store>',to:[notifyTo],subject:`New GiftWALA order ${id}`,text:emailText})
+              body: JSON.stringify({from:'GiftWALA Orders <orders@giftwalapk.store>',to:[notifyTo],subject:`New GiftWALA order ${id}`,text:emailText,html:emailHtml})
             });
           } catch (_) { /* notification failure must not affect checkout */ }
         }
