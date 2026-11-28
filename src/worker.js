@@ -659,12 +659,20 @@ export default {
             `Total: Rs. ${Number(total).toLocaleString('en-PK')}`
           ].join('\n');
           try {
+            const itemRows = cleanItems.map(x => `<tr><td style="padding:10px;border-bottom:1px solid #eee"><b>${emailEsc(x.name)}</b> <span style="color:#777">× ${x.quantity}</span></td><td style="padding:10px;border-bottom:1px solid #eee;text-align:right">Rs. ${Number(x.price*x.quantity).toLocaleString('en-PK')}</td></tr>`).join('');
+            const emailHtml = `<div style="background:#f5f2eb;padding:24px;font-family:Arial;color:#211d17"><div style="max-width:650px;margin:auto;background:#fff;border:1px solid #e5dccb;border-radius:14px;overflow:hidden"><header style="background:#17130e;color:#f4c451;padding:22px 26px"><b style="font-size:22px">GiftWALA</b><div style="font-size:11px;letter-spacing:2px">NEW ORDER NOTIFICATION</div></header><main style="padding:24px 26px"><h1 style="font-size:22px">Order ${emailEsc(id)}</h1><h3 style="color:#9a7414">CUSTOMER DETAILS</h3><p><b>Name:</b> ${emailEsc(custName)}<br><b>WhatsApp:</b> ${emailEsc(custPhone)}<br><b>Email:</b> ${emailEsc(custEmail||'-')}<br><b>City:</b> ${emailEsc(custCity)}<br><b>Address:</b> ${emailEsc(custAddress)}</p><h3 style="color:#9a7414">ORDER ITEMS</h3><table style="width:100%;border-collapse:collapse">${itemRows}</table><h3 style="color:#9a7414">TOTALS</h3><p>Subtotal: Rs. ${Number(subtotal).toLocaleString('en-PK')}<br>Discount: Rs. ${Number(discount).toLocaleString('en-PK')}<br>Delivery: Rs. ${Number(deliveryFee).toLocaleString('en-PK')}<br><b style="font-size:18px">Total: Rs. ${Number(total).toLocaleString('en-PK')}</b></p><h3 style="color:#9a7414">PAYMENT & NOTES</h3><p><b>Method:</b> ${emailEsc(paymentMethod)}<br><b>Reference:</b> ${emailEsc(paymentReference||'-')}<br><b>Notes:</b> ${emailEsc(custMessage||'-')}</p></main></div></div>`;
+            const finalEmailHtml = emailHtml
+              .replace('max-width:650px', 'max-width:760px')
+              .replace('background:#17130e;color:#f4c451;padding:22px 26px', 'background:linear-gradient(135deg,#17130e,#3a2a12);color:#f4c451;padding:28px 32px')
+              .replace('style="font-size:22px">GiftWALA', 'style="font-size:26px;letter-spacing:.5px">GiftWALA')
+              .replace('<main style="padding:24px 26px">', '<main style="padding:30px 32px">')
+              .replace('<h3 style="color:#9a7414">', '<h3 style="color:#9a7414;border-bottom:1px solid #eadfc9;padding-bottom:7px;letter-spacing:.5px">');
             const notifySetting = await env.DB.prepare("SELECT value FROM builder_settings WHERE key='orderNotificationEmail'").first();
             const notifyTo = notifySetting?.value || 'saimsaleem251@gmail.com';
             await fetch('https://api.resend.com/emails', {
               method: 'POST',
               headers: {'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json'},
-              body: JSON.stringify({from:'GiftWALA Orders <orders@giftwalapk.store>',to:[notifyTo],subject:`New GiftWALA order ${id}`,text:emailText,html:emailHtml})
+              body: JSON.stringify({from:'GiftWALA Orders <orders@giftwalapk.store>',to:[notifyTo],subject:`New GiftWALA order ${id}`,text:emailText,html:finalEmailHtml})
             });
           } catch (_) { /* notification failure must not affect checkout */ }
         }
