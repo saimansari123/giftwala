@@ -744,6 +744,7 @@ nav.main{flex:1 1 auto;justify-content:center;margin:0;padding:0;flex-wrap:nowra
 .payopt .po-txt b{display:block;font-size:15.5px}
 .payopt .po-txt small{color:var(--ink-faint);font-size:13px;display:block;margin-top:2px;line-height:1.45}
 .payopt .po-badge{flex:none;background:var(--gold);color:#241a05;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:99px}
+.payopt #bankDetails{display:block;margin:8px 0 0;padding-top:8px;border-top:1px solid rgba(219,168,61,.35);font-size:12.5px;line-height:1.5;color:var(--ink-dim)}
 :root[data-theme="light"] .payopt .po-badge{background:#E2B84B}
 .co-note{border:1px solid var(--line);background:var(--gold-soft);border-radius:10px;padding:12px 15px;font-size:13.5px;color:var(--ink-dim);margin-top:12px;line-height:1.5}
 .co-note b{color:var(--gold)}
@@ -1911,7 +1912,7 @@ document.addEventListener('DOMContentLoaded',function(){var b=document.getElemen
 <script>
 var bankSettings={};
 fetch('/api/builder-settings').then(function(r){return r.ok?r.json():{}}).then(function(x){bankSettings=x||{}}).catch(function(){});
-function renderBankDetails(){var el=$("bankDetails");if(!el)return;var method=coPayMethod(),isPre=method!=="cod";el.hidden=!isPre;if(isPre){var s=bankSettings||{},bits=method==="easypaisa"?[s.easypaisaAccountTitle,s.easypaisaAccountNumber]:method==="jazzcash"?[s.jazzcashAccountTitle,s.jazzcashAccountNumber]:[s.bankAccountTitle,s.bankName,s.bankAccountNumber,s.bankIban];bits=bits.filter(Boolean);el.textContent=bits.length?((method==="easypaisa"?'Easypaisa details: ':method==="jazzcash"?'JazzCash details: ':'Bank details: ')+bits.join(' • ')):'Payment details will be shared after WhatsApp confirmation.';}}
+function renderBankDetails(){var el=$("bankDetails");if(!el)return;var method=coPayMethod(),isPre=method!=="cod",selected=document.querySelector('#coPays .payopt.sel'),textBlock=selected&&selected.querySelector('.po-txt');if(textBlock&&el.parentElement!==textBlock)textBlock.appendChild(el);el.hidden=!isPre;if(isPre){var s=bankSettings||{},bits=method==="easypaisa"?[s.easypaisaAccountTitle,s.easypaisaAccountNumber]:method==="jazzcash"?[s.jazzcashAccountTitle,s.jazzcashAccountNumber]:[s.bankAccountTitle,s.bankName,s.bankAccountNumber,s.bankIban];bits=bits.filter(Boolean);el.textContent=bits.length?((method==="easypaisa"?'Easypaisa details: ':method==="jazzcash"?'JazzCash details: ':'Bank details: ')+bits.join(' • ')):'Payment details will be shared after WhatsApp confirmation.';}}
 </script>
 <script>
 (function(){
