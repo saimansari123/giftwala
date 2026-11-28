@@ -420,7 +420,8 @@ export default {
       // Get builder settings
       if (url.pathname === '/api/builder-settings' && req.method === 'GET') {
         const r = await env.DB.prepare('SELECT key,value FROM builder_settings').all();
-        return json(Object.fromEntries(r.results.map(x => [x.key, x.value])));
+        const hidden = new Set(['postexApiKey','flashshipApiKey']);
+        return json(Object.fromEntries(r.results.filter(x => !hidden.has(x.key)).map(x => [x.key, x.value])));
       }
 
       // List reviews.
@@ -838,6 +839,12 @@ export default {
           ).bind(key, cleanValue).run();
         }
         return json({ ok: true });
+      }
+
+      if (url.pathname === '/api/admin/builder-settings' && req.method === 'GET') {
+        const denied = await admin(req, env); if (denied) return denied;
+        const r = await env.DB.prepare('SELECT key,value FROM builder_settings').all();
+        return json(Object.fromEntries(r.results.map(x => [x.key, x.value])));
       }
 
       // Update category settings
