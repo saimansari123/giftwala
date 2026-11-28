@@ -245,6 +245,19 @@ export default {
     }
 
     // Static files — SECURITY (2026-11-25): same security headers as the API.
+    if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && req.method === 'GET') {
+      const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
+      const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html'];
+      const [products, categories] = await Promise.all([
+        env.DB.prepare("SELECT sku FROM products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL ORDER BY created_at DESC").all(),
+        env.DB.prepare("SELECT name FROM categories UNION SELECT DISTINCT category AS name FROM products WHERE COALESCE(hidden,0)=0 ORDER BY name").all()
+      ]);
+      const urls = staticUrls.map(p => `https://giftwalapk.store/${p}`);
+      for (const c of (categories.results || [])) if (c.name) urls.push(`https://giftwalapk.store/all-shop.html?category=${encodeURIComponent(c.name)}`);
+      for (const p of (products.results || [])) if (p.sku) urls.push(`https://giftwalapk.store/product.html?id=${encodeURIComponent(p.sku)}`);
+      const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
+      return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
+    }
     if (!url.pathname.startsWith('/api/')) return withSecurityHeaders(await env.ASSETS.fetch(req));
 
     // Database check
@@ -620,6 +633,36 @@ export default {
         ]);
         const id = saved[1].results[0]?.id;
         if (!id) return json({ message: 'Stock changed. Please review the cart and try again.' }, 409);
+        // Send an owner notification after the order is safely committed.
+        // Email errors must never undo a valid customer order.
+        if (env.RESEND_API_KEY) {
+          const itemLines = cleanItems.map(x => `${x.name} x${x.quantity} — Rs. ${Number(x.price * x.quantity).toLocaleString('en-PK')}`).join('\n');
+          const emailText = [
+            `New GiftWALA order: ${id}`,
+            '',
+            `Customer: ${custName}`,
+            `WhatsApp: ${custPhone}`,
+            `Email: ${custEmail || '-'}`,
+            `City: ${custCity}`,
+            `Address: ${custAddress}`,
+            `Payment: ${paymentMethod}`,
+            `Payment reference: ${paymentReference || '-'}`,
+            '',
+            'Items:', itemLines,
+            '',
+            `Subtotal: Rs. ${Number(subtotal).toLocaleString('en-PK')}`,
+            `Discount: Rs. ${Number(discount).toLocaleString('en-PK')}`,
+            `Delivery: Rs. ${Number(deliveryFee).toLocaleString('en-PK')}`,
+            `Total: Rs. ${Number(total).toLocaleString('en-PK')}`
+          ].join('\n');
+          try {
+            await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json'},
+              body: JSON.stringify({from:'GiftWALA Orders <onboarding@resend.dev>',to:['saimsaleem251@gmail.com'],subject:`New GiftWALA order ${id}`,text:emailText})
+            });
+          } catch (_) { /* notification failure must not affect checkout */ }
+        }
         return json({ _id: id, total, subtotal, discount, deliveryFee, status: 'pending' }, 201);
       }
 
