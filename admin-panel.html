@@ -468,7 +468,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
         <div class="card settings-card"><h3>Delivery</h3><p class="sub">Charges applied to every confirmed order.</p><div class="form"><label>Delivery charge (Rs.)<input class="input" id="deliveryCharge" type="number" min="0" step="1"><span class="hint">Default 300.</span></label></div></div>
         <div class="card settings-card"><h3>Store contact</h3><p class="sub">Customer support and WhatsApp contact details.</p><div class="form"><label>WhatsApp number<input class="input" id="whatsappNumber" type="tel"></label><label>Support email<input class="input" id="supportEmail" type="email"></label></div></div>
         <div class="card settings-card"><h3>Order notifications</h3><p class="sub">Choose where new order alerts are delivered.</p><div class="form"><label>Receiver email<input class="input" id="orderNotificationEmail" type="email" placeholder="saimsaleem251@gmail.com"><span class="hint">New order alerts will be sent to this address.</span></label><div class="row" style="align-items:end"><button class="btn" id="sendTestEmailBtn" type="button">Send test email</button><span class="hint" id="testEmailStatus"></span></div></div></div>
-        <div class="card settings-card"><h3>Bank &amp; prepaid payments</h3><p class="sub">Details shown to customers when Bank Transfer is selected.</p><div class="form"><label>Account title<input class="input" id="bankAccountTitle" placeholder="GiftWALA"></label><label>Bank name<input class="input" id="bankName" placeholder="Bank name"></label><label>Account number<input class="input" id="bankAccountNumber" placeholder="Account number"></label><label>IBAN<input class="input" id="bankIban" placeholder="PK00 XXXX 0000 0000 0000"></label></div></div>
+        <div class="card settings-card"><h3>Prepaid payment accounts</h3><p class="sub">These details appear at checkout for the selected payment method.</p><div class="form"><label>Easypaisa account title<input class="input" id="easypaisaAccountTitle" placeholder="Account holder"></label><label>Easypaisa number<input class="input" id="easypaisaAccountNumber" placeholder="03xxxxxxxxx"></label><label>JazzCash account title<input class="input" id="jazzcashAccountTitle" placeholder="Account holder"></label><label>JazzCash number<input class="input" id="jazzcashAccountNumber" placeholder="03xxxxxxxxx"></label><label>Bank account title<input class="input" id="bankAccountTitle" placeholder="Account holder"></label><label>Bank name<input class="input" id="bankName" placeholder="Bank name"></label><label>Bank account number<input class="input" id="bankAccountNumber" placeholder="Account number"></label><label>IBAN<input class="input" id="bankIban" placeholder="PK00 XXXX 0000 0000 0000"></label></div></div>
         <div class="card settings-card"><h3>Announcement</h3><p class="sub">Optional message displayed in the storefront announcement bar.</p><div class="form"><label class="full">Announcement bar text<input class="input" id="announcementBar" placeholder="e.g. Cash on delivery available"><span class="hint">Shown at the top of the storefront once the storefront reads this setting.</span></label></div></div>
       </div>
     </section>
@@ -1111,6 +1111,10 @@ function renderDeliverySettings(){
   $('whatsappNumber').value = s.whatsappNumber ?? '+92 301 074 6622';
   $('supportEmail').value = s.supportEmail ?? 'hello@giftwala.pk';
   $('orderNotificationEmail').value = s.orderNotificationEmail ?? 'saimsaleem251@gmail.com';
+  $('easypaisaAccountTitle').value = s.easypaisaAccountTitle ?? '';
+  $('easypaisaAccountNumber').value = s.easypaisaAccountNumber ?? '';
+  $('jazzcashAccountTitle').value = s.jazzcashAccountTitle ?? '';
+  $('jazzcashAccountNumber').value = s.jazzcashAccountNumber ?? '';
   $('bankAccountTitle').value = s.bankAccountTitle ?? '';
   $('bankName').value = s.bankName ?? '';
   $('bankAccountNumber').value = s.bankAccountNumber ?? '';
@@ -1118,7 +1122,7 @@ function renderDeliverySettings(){
   $('announcementBar').value = s.announcementBar ?? '';
 }
 async function saveDeliverySettings(){
-  const body = { deliveryCharge: $('deliveryCharge').value.trim(), whatsappNumber: $('whatsappNumber').value.trim(), supportEmail: $('supportEmail').value.trim(), orderNotificationEmail: $('orderNotificationEmail').value.trim(), bankAccountTitle: $('bankAccountTitle').value.trim(), bankName: $('bankName').value.trim(), bankAccountNumber: $('bankAccountNumber').value.trim(), bankIban: $('bankIban').value.trim(), announcementBar: $('announcementBar').value.trim() };
+  const body = { deliveryCharge: $('deliveryCharge').value.trim(), whatsappNumber: $('whatsappNumber').value.trim(), supportEmail: $('supportEmail').value.trim(), orderNotificationEmail: $('orderNotificationEmail').value.trim(), easypaisaAccountTitle: $('easypaisaAccountTitle').value.trim(), easypaisaAccountNumber: $('easypaisaAccountNumber').value.trim(), jazzcashAccountTitle: $('jazzcashAccountTitle').value.trim(), jazzcashAccountNumber: $('jazzcashAccountNumber').value.trim(), bankAccountTitle: $('bankAccountTitle').value.trim(), bankName: $('bankName').value.trim(), bankAccountNumber: $('bankAccountNumber').value.trim(), bankIban: $('bankIban').value.trim(), announcementBar: $('announcementBar').value.trim() };
   if (Number(body.deliveryCharge) < 0) { toast('Delivery charge must be 0 or more.', true); return; }
   if (!body.whatsappNumber || !body.supportEmail) { toast('WhatsApp number and support email are required.', true); return; }
   try { await api('/api/admin/builder-settings', {method:'PATCH', body, auth:true}); Object.assign(state.settings, body); toast('Delivery & settings saved'); }

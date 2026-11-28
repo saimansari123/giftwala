@@ -14,11 +14,12 @@ try{const bn=JSON.parse(sessionStorage.getItem('giftwala_buy_now')||'null');if(A
    already published on the live site (index.html). Shown ONLY here, at the
    checkout step, and only when a prepaid method is selected. Do not add
    account details anywhere else. */
-const PREPAID_DETAILS={
-  'Easypaisa - 15% off prepaid':'<b>Easypaisa</b><div class="pay-line">Account: 03130242483 &nbsp;|&nbsp; Muhammad Saim</div>',
-  'JazzCash - 15% off prepaid':'<b>JazzCash</b><div class="pay-line">Account: 03096769559 &nbsp;|&nbsp; Muhammad Saim</div>',
-  'Bank Transfer - 15% off prepaid':'<b>Bank Transfer — Meezan Bank</b><div class="pay-line">Account: 04180111957756 &nbsp;|&nbsp; Muhammad Saim</div>'
-};
+let PREPAID_DETAILS={};
+fetch('/api/builder-settings').then(r=>r.ok?r.json():{}).then(s=>{PREPAID_DETAILS={
+  'Easypaisa - 15% off prepaid':`<b>Easypaisa</b><div class="pay-line">Account: ${s.easypaisaAccountNumber||'Shared after WhatsApp confirmation'} &nbsp;|&nbsp; ${s.easypaisaAccountTitle||''}</div>`,
+  'JazzCash - 15% off prepaid':`<b>JazzCash</b><div class="pay-line">Account: ${s.jazzcashAccountNumber||'Shared after WhatsApp confirmation'} &nbsp;|&nbsp; ${s.jazzcashAccountTitle||''}</div>`,
+  'Bank Transfer - 15% off prepaid':`<b>Bank Transfer — ${s.bankName||'Bank details'}</b><div class="pay-line">Account: ${s.bankAccountNumber||'Shared after WhatsApp confirmation'} &nbsp;|&nbsp; ${s.bankAccountTitle||''}${s.bankIban?' | IBAN: '+s.bankIban:''}</div>`
+}; refresh()}).catch(()=>{});
 function refresh(){const pre=payment()!=='Cash on Delivery',save=pre?Math.round(base*.15):0,payable=base-save,delivery=deliveryFor(payable);sub.textContent=money(base);discount.textContent=save?'− '+money(save):'Rs. 0';total.textContent=money(payable+delivery);const deliveryEl=document.getElementById("deliveryCharge");if(deliveryEl)deliveryEl.textContent=money(delivery);const det=document.getElementById('paymentDetails');if(det){const html=PREPAID_DETAILS[payment()];if(html){det.innerHTML=html+'<div class="pay-line">Pay only after your design is confirmed with you on WhatsApp.</div>';det.style.display='block';}else{det.innerHTML='';det.style.display='none';}}const txn=document.getElementById('txnField');if(txn)txn.style.display=pre?'block':'none';}function persoLines(x){const parts=[];if(x.person)parts.push('Name: '+x.person);if(x.photo)parts.push('Photo: '+x.photo);if(x.frameSize)parts.push('Frame size: '+x.frameSize);if(x.size)parts.push('Size: '+x.size);if(x.occasion)parts.push('Occasion: '+x.occasion);if(x.note)parts.push('Note: '+x.note);return parts.map(p=>'<small>'+String(p).replace(/[<>&]/g,'')+'</small>').join('')}
 function persoText(x){const parts=[];if(x.person)parts.push('Name: '+x.person);if(x.photo)parts.push('Photo: '+x.photo);if(x.frameSize)parts.push('Frame: '+x.frameSize);if(x.size)parts.push('Size: '+x.size);if(x.occasion)parts.push('Occasion: '+x.occasion);if(x.note)parts.push('Note: '+x.note);return parts.length?' | '+parts.join(' | '):''}
 function persistCheckoutCart(){try{const v=JSON.stringify(cart);localStorage.setItem('giftwala_checkout_cart',v);localStorage.setItem('giftwalaCart',v)}catch(e){}}

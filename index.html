@@ -1909,7 +1909,7 @@ document.addEventListener('DOMContentLoaded',function(){var b=document.getElemen
 <script>
 var bankSettings={};
 fetch('/api/builder-settings').then(function(r){return r.ok?r.json():{}}).then(function(x){bankSettings=x||{}}).catch(function(){});
-function renderBankDetails(){var el=$("bankDetails");if(!el)return;var isBank=coPayMethod()==="bank";el.hidden=!isBank;if(isBank){var s=bankSettings,bits=[s.bankAccountTitle,s.bankName,s.bankAccountNumber,s.bankIban].filter(Boolean);el.textContent=bits.length?'Bank details: '+bits.join(' • '):'Bank details will be shared after WhatsApp confirmation.';}}
+function renderBankDetails(){var el=$("bankDetails");if(!el)return;var method=coPayMethod(),isPre=method!=="cod";el.hidden=!isPre;if(isPre){var s=bankSettings||{},bits=method==="easypaisa"?[s.easypaisaAccountTitle,s.easypaisaAccountNumber]:method==="jazzcash"?[s.jazzcashAccountTitle,s.jazzcashAccountNumber]:[s.bankAccountTitle,s.bankName,s.bankAccountNumber,s.bankIban];bits=bits.filter(Boolean);el.textContent=bits.length?((method==="easypaisa"?'Easypaisa details: ':method==="jazzcash"?'JazzCash details: ':'Bank details: ')+bits.join(' • ')):'Payment details will be shared after WhatsApp confirmation.';}}
 </script>
 <script>
 (function(){
