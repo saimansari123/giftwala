@@ -1032,9 +1032,10 @@ nav.main{flex:1 1 auto;justify-content:center;margin:0;padding:0;flex-wrap:nowra
       <h3>Your details</h3>
       <div class="field"><label for="coName">Full name *</label><input id="coName" type="text" placeholder="e.g. Ayesha Khan" autocomplete="name" maxlength="60"></div>
       <div class="co-2col">
-        <div class="field"><label for="coPhone">WhatsApp number *</label><input id="coPhone" type="tel" placeholder="03XX-XXXXXXX" autocomplete="tel" maxlength="15"></div>
+        <div class="field"><label for="coPhone">WhatsApp number *</label><input id="coPhone" type="tel" placeholder="03XXXXXXXXX" autocomplete="tel" inputmode="numeric" maxlength="11" minlength="11" pattern="03[0-9]{9}" title="Enter exactly 11 digits, for example 03012345678"><small class="field-help">11 digits required — start with 03. We use this number to confirm your order on WhatsApp.</small></div>
         <div class="field"><label for="coCity">City *</label><input id="coCity" type="text" placeholder="e.g. Lahore" autocomplete="address-level2" maxlength="40"></div>
       </div>
+      <div class="field"><label for="coEmail">Email (optional)</label><input id="coEmail" type="email" placeholder="you@example.com" autocomplete="email" maxlength="120"><small class="field-help">Optional — we can send you an order confirmation here.</small></div>
       <div class="field"><label for="coAddr">Full delivery address *</label><textarea id="coAddr" rows="2" placeholder="House, street, area, nearest landmark" maxlength="240"></textarea></div>
       <div class="field"><label for="coNotes">Order notes (optional)</label><textarea id="coNotes" rows="2" placeholder="Anything we should know — delivery timing, a message for the rider…" maxlength="240"></textarea></div>
 
@@ -1574,6 +1575,7 @@ $("coForm").addEventListener("submit",async function(e){
   e.preventDefault();
   var lines=coLines();
   var name=$("coName"),phone=$("coPhone"),city=$("coCity"),addr=$("coAddr"),msg=$("coMsg");
+  phone.addEventListener("input",function(){this.value=this.value.replace(/\D/g,"").slice(0,11)});
   [name,phone,city,addr].forEach(function(f){f.classList.remove("invalid")});
   var missing=[];
   if(!lines.length)missing.push("your bag is empty");
@@ -1590,7 +1592,7 @@ $("coForm").addEventListener("submit",async function(e){
   msg.className="msg"; msg.textContent="";
   var t=coTotals();
   var paymentMap={cod:"Cash on Delivery",easypaisa:"Easypaisa - 15% off prepaid",jazzcash:"JazzCash - 15% off prepaid",bank:"Bank Transfer - 15% off prepaid"};
-  var payload={customer:{name:name.value.trim(),phone:phone.value.trim(),city:city.value.trim(),address:addr.value.trim()},paymentMethod:paymentMap[coPayMethod()]||"Cash on Delivery",paymentReference:$("coTxn")?.value.trim()||"",message:$("coMsg")?.value.trim()||"",items:lines.map(function(it){return {sku:it.sku||it.id,name:it.name,quantity:it.qty||1,price:it.price,person:it.person||"",photo:it.photo||"",note:it.note||""}})};
+  var payload={customer:{name:name.value.trim(),phone:phone.value.trim(),email:$("coEmail")?.value.trim()||"",city:city.value.trim(),address:addr.value.trim()},paymentMethod:paymentMap[coPayMethod()]||"Cash on Delivery",paymentReference:$("coTxn")?.value.trim()||"",message:$("coMsg")?.value.trim()||"",items:lines.map(function(it){return {sku:it.sku||it.id,name:it.name,quantity:it.qty||1,price:it.price,person:it.person||"",photo:it.photo||"",note:it.note||""}})};
   try {
     var response=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     var result=await response.json();
