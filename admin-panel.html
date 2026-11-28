@@ -83,6 +83,12 @@ html[data-theme="light"] .note b{color:#7d5c0d}
 .modal header h2{font-size:22px}
 .x{background:none;border:0;color:var(--muted);font-size:24px;line-height:1}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.settings-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.settings-card{padding:20px}
+.settings-card h3{margin:0 0 5px;font-size:17px;color:var(--text)}
+.settings-card>.sub{margin:0 0 16px;font-size:12px;color:var(--muted)}
+.settings-card .form{gap:12px}
+@media(max-width:760px){.settings-sections{grid-template-columns:1fr}}
 .form .full{grid-column:1/-1}
 .form label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
 .form .input{color:var(--fg);background:var(--panel-2)}
@@ -458,20 +464,13 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
         <div><h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4.5h13v11h-13z"/><path d="M14.5 9h3.6l3.4 3.4v3.1h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17.2" cy="18" r="1.8"/></svg>Delivery &amp; Settings</h1><p>Store contact details and delivery charges. Saved to the store settings.</p></div>
         <div class="row"><button class="btn primary" id="saveDeliveryBtn">Save settings</button></div>
       </div>
-      <div class="card"><div class="form">
-        <label>Delivery charge (Rs.)<input class="input" id="deliveryCharge" type="number" min="0" step="1"><span class="hint">Default 300.</span></label>
-        
-        
-        <label>WhatsApp number<input class="input" id="whatsappNumber" type="tel"></label>
-        <label>Support email<input class="input" id="supportEmail" type="email"></label>
-        <label>Order notification email<input class="input" id="orderNotificationEmail" type="email" placeholder="saimsaleem251@gmail.com"><span class="hint">New order alerts will be sent to this address.</span></label>
-        <label>Bank account title<input class="input" id="bankAccountTitle" placeholder="GiftWALA"></label>
-        <label>Bank name<input class="input" id="bankName" placeholder="Bank name"></label>
-        <label>Account number<input class="input" id="bankAccountNumber" placeholder="Account number"></label>
-        <label>IBAN<input class="input" id="bankIban" placeholder="PK00 XXXX 0000 0000 0000"></label>
-        <label class="full">Announcement bar text<input class="input" id="announcementBar" placeholder="e.g. Cash on delivery available"><span class="hint">Shown at the top of the storefront once the storefront reads this setting.</span></label>
-        <div class="full row" style="justify-content:flex-start"><button class="btn" id="sendTestEmailBtn" type="button">Send test email</button><span class="hint" id="testEmailStatus"></span></div>
-      </div></div>
+      <div class="settings-sections">
+        <div class="card settings-card"><h3>Delivery</h3><p class="sub">Charges applied to every confirmed order.</p><div class="form"><label>Delivery charge (Rs.)<input class="input" id="deliveryCharge" type="number" min="0" step="1"><span class="hint">Default 300.</span></label></div></div>
+        <div class="card settings-card"><h3>Store contact</h3><p class="sub">Customer support and WhatsApp contact details.</p><div class="form"><label>WhatsApp number<input class="input" id="whatsappNumber" type="tel"></label><label>Support email<input class="input" id="supportEmail" type="email"></label></div></div>
+        <div class="card settings-card"><h3>Order notifications</h3><p class="sub">Choose where new order alerts are delivered.</p><div class="form"><label>Receiver email<input class="input" id="orderNotificationEmail" type="email" placeholder="saimsaleem251@gmail.com"><span class="hint">New order alerts will be sent to this address.</span></label><div class="row" style="align-items:end"><button class="btn" id="sendTestEmailBtn" type="button">Send test email</button><span class="hint" id="testEmailStatus"></span></div></div></div>
+        <div class="card settings-card"><h3>Bank &amp; prepaid payments</h3><p class="sub">Details shown to customers when Bank Transfer is selected.</p><div class="form"><label>Account title<input class="input" id="bankAccountTitle" placeholder="GiftWALA"></label><label>Bank name<input class="input" id="bankName" placeholder="Bank name"></label><label>Account number<input class="input" id="bankAccountNumber" placeholder="Account number"></label><label>IBAN<input class="input" id="bankIban" placeholder="PK00 XXXX 0000 0000 0000"></label></div></div>
+        <div class="card settings-card"><h3>Announcement</h3><p class="sub">Optional message displayed in the storefront announcement bar.</p><div class="form"><label class="full">Announcement bar text<input class="input" id="announcementBar" placeholder="e.g. Cash on delivery available"><span class="hint">Shown at the top of the storefront once the storefront reads this setting.</span></label></div></div>
+      </div>
     </section>
 
     <!-- Content / Pages -->
