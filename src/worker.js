@@ -259,7 +259,20 @@ export default {
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
       return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
     }
-    if (!url.pathname.startsWith('/api/')) return withSecurityHeaders(await env.ASSETS.fetch(req));
+    if (!url.pathname.startsWith('/api/')) {
+      if (url.pathname === '/product.html' && req.method === 'GET') {
+        const productPage = await env.ASSETS.fetch(req);
+        if (productPage.ok) {
+          const html = await productPage.text();
+          const sku = url.searchParams.get('id');
+          const canonical = `https://giftwalapk.store/product.html${sku ? '?id=' + encodeURIComponent(sku) : ''}`;
+          const fixed = html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`);
+          const headers = new Headers(productPage.headers); headers.set('cache-control','no-store');
+          return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
+        }
+      }
+      return withSecurityHeaders(await env.ASSETS.fetch(req));
+    }
 
     // Database check
     if (!env.DB) return json({ message: 'Database not configured' }, 503);
