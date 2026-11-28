@@ -656,10 +656,12 @@ export default {
             `Total: Rs. ${Number(total).toLocaleString('en-PK')}`
           ].join('\n');
           try {
+            const notifySetting = await env.DB.prepare("SELECT value FROM builder_settings WHERE key='orderNotificationEmail'").first();
+            const notifyTo = notifySetting?.value || 'saimsaleem251@gmail.com';
             await fetch('https://api.resend.com/emails', {
               method: 'POST',
               headers: {'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json'},
-              body: JSON.stringify({from:'GiftWALA Orders <onboarding@resend.dev>',to:['saimsaleem251@gmail.com'],subject:`New GiftWALA order ${id}`,text:emailText})
+              body: JSON.stringify({from:'GiftWALA Orders <orders@giftwalapk.store>',to:[notifyTo],subject:`New GiftWALA order ${id}`,text:emailText})
             });
           } catch (_) { /* notification failure must not affect checkout */ }
         }
@@ -1056,6 +1058,15 @@ export default {
       if (url.pathname === '/api/coupons' && req.method === 'GET') {
         const r = await env.DB.prepare('SELECT id,code,type,value,min_order AS minOrder,expires_at AS expiresAt,active,created_at AS createdAt FROM coupons ORDER BY created_at DESC').all();
         return json(r.results);
+      }
+      if (url.pathname === '/api/admin/test-email' && req.method === 'POST') {
+        if (!env.RESEND_API_KEY) return json({message:'RESEND_API_KEY is not configured'},503);
+        const b = asObject(await body(req));
+        const to = sanitizeText(b?.to, 200);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return json({message:'Enter a valid receiver email'},400);
+        const response = await fetch('https://api.resend.com/emails', {method:'POST',headers:{'Authorization':`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:'GiftWALA Orders <orders@giftwalapk.store>',to:[to],subject:'GiftWALA test notification',text:'This is a test email from your GiftWALA admin panel. Email notifications are configured correctly.'})});
+        if (!response.ok) return json({message:'Resend rejected the email request'},502);
+        return json({ok:true});
       }
       if (url.pathname === '/api/coupons' && req.method === 'POST') {
         const b = asObject(await body(req));

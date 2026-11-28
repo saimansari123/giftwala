@@ -464,11 +464,13 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
         
         <label>WhatsApp number<input class="input" id="whatsappNumber" type="tel"></label>
         <label>Support email<input class="input" id="supportEmail" type="email"></label>
+        <label>Order notification email<input class="input" id="orderNotificationEmail" type="email" placeholder="saimsaleem251@gmail.com"><span class="hint">New order alerts will be sent to this address.</span></label>
         <label>Bank account title<input class="input" id="bankAccountTitle" placeholder="GiftWALA"></label>
         <label>Bank name<input class="input" id="bankName" placeholder="Bank name"></label>
         <label>Account number<input class="input" id="bankAccountNumber" placeholder="Account number"></label>
         <label>IBAN<input class="input" id="bankIban" placeholder="PK00 XXXX 0000 0000 0000"></label>
         <label class="full">Announcement bar text<input class="input" id="announcementBar" placeholder="e.g. Cash on delivery available"><span class="hint">Shown at the top of the storefront once the storefront reads this setting.</span></label>
+        <div class="full row" style="justify-content:flex-start"><button class="btn" id="sendTestEmailBtn" type="button">Send test email</button><span class="hint" id="testEmailStatus"></span></div>
       </div></div>
     </section>
 
@@ -1109,6 +1111,7 @@ function renderDeliverySettings(){
   // Delivery is a flat Rs. 300 per order (owner decision, 25 Nov 2026).
   $('whatsappNumber').value = s.whatsappNumber ?? '+92 301 074 6622';
   $('supportEmail').value = s.supportEmail ?? 'hello@giftwala.pk';
+  $('orderNotificationEmail').value = s.orderNotificationEmail ?? 'saimsaleem251@gmail.com';
   $('bankAccountTitle').value = s.bankAccountTitle ?? '';
   $('bankName').value = s.bankName ?? '';
   $('bankAccountNumber').value = s.bankAccountNumber ?? '';
@@ -1116,11 +1119,18 @@ function renderDeliverySettings(){
   $('announcementBar').value = s.announcementBar ?? '';
 }
 async function saveDeliverySettings(){
-  const body = { deliveryCharge: $('deliveryCharge').value.trim(), whatsappNumber: $('whatsappNumber').value.trim(), supportEmail: $('supportEmail').value.trim(), bankAccountTitle: $('bankAccountTitle').value.trim(), bankName: $('bankName').value.trim(), bankAccountNumber: $('bankAccountNumber').value.trim(), bankIban: $('bankIban').value.trim(), announcementBar: $('announcementBar').value.trim() };
+  const body = { deliveryCharge: $('deliveryCharge').value.trim(), whatsappNumber: $('whatsappNumber').value.trim(), supportEmail: $('supportEmail').value.trim(), orderNotificationEmail: $('orderNotificationEmail').value.trim(), bankAccountTitle: $('bankAccountTitle').value.trim(), bankName: $('bankName').value.trim(), bankAccountNumber: $('bankAccountNumber').value.trim(), bankIban: $('bankIban').value.trim(), announcementBar: $('announcementBar').value.trim() };
   if (Number(body.deliveryCharge) < 0) { toast('Delivery charge must be 0 or more.', true); return; }
   if (!body.whatsappNumber || !body.supportEmail) { toast('WhatsApp number and support email are required.', true); return; }
   try { await api('/api/admin/builder-settings', {method:'PATCH', body, auth:true}); Object.assign(state.settings, body); toast('Delivery & settings saved'); }
   catch (e) { toast(e.message, true); }
+}
+async function sendTestEmail(){
+  const btn = $('sendTestEmailBtn'), status = $('testEmailStatus');
+  btn.disabled = true; status.textContent = 'Sending…';
+  try { await api('/api/admin/test-email', {method:'POST', body:{to:$('orderNotificationEmail').value.trim()}, auth:true}); status.textContent = 'Test email sent'; toast('Test email sent'); }
+  catch (e) { status.textContent = e.message; toast(e.message, true); }
+  finally { btn.disabled = false; }
 }
 
 /* ---------- Content / Pages ----------
@@ -1421,6 +1431,7 @@ $('bulkApplyBtn').addEventListener('click', applyBulkEdit);
 $('bulkClearBtn').addEventListener('click', () => { state.selectedProducts.clear(); renderProducts(); });
 $('customerSearch').addEventListener('input', renderCustomers);
 $('couponSaveBtn').addEventListener('click', createCoupon);
+$('sendTestEmailBtn').addEventListener('click', sendTestEmail);
 $('saveDeliveryBtn').addEventListener('click', saveDeliverySettings);
 $('saveContentBtn').addEventListener('click', savePageContent);
 $('productForm').addEventListener('submit', saveProduct);
