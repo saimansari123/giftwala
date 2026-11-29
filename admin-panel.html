@@ -707,7 +707,7 @@ function renderOrders(){
       <td><strong>#${esc(orderId(o).slice(0, 8))}</strong></td><td>${dateOf(o.created_at)}</td>
       <td>${esc(o.customer_name)}<div class="sub">${esc(o.phone)}</div></td>
       <td>${items.reduce((a, i) => a + Number(i.quantity || 0), 0)}</td>
-      <td class="num">${money(o.total)}</td><td>${esc(o.payment_method)}</td><td>${pill(o.status)}</td></tr>`;
+      <td class="num">${money(o.total)}</td><td>${esc(o.payment_method)}</td><td>${pill(o.status)}${o.tracking_number ? `<div class="sub">${esc(o.tracking_number)}</div>` : `<button type="button" class="btn" style="margin-top:8px;padding:6px 10px;font-size:12px" data-book-order="${esc(orderId(o))}">Book PostEx</button>`}</td></tr>`;
   }).join('') || `<tr><td colspan="7" class="empty">No orders match this filter.</td></tr>`;
 }
 function openOrder(id){
@@ -755,6 +755,15 @@ async function bookCourier(){
   try{const r=await api(`/api/orders/${encodeURIComponent(orderId(o))}/book-courier`,{method:'POST',auth:true});o.courier=r.courier;o.tracking_number=r.trackingNumber;o.status='shipped';$('printSlipBtn').disabled=false;$('orderErr').textContent='Booked successfully. Tracking: '+r.trackingNumber;renderOrders();renderDashboard();}
   catch(e){$('orderErr').textContent=e.message;}
   finally{btn.disabled=false;}
+}
+async function quickBookCourier(id){
+  const o=state.orders.find(x=>orderId(x)===id); if(!o)return;
+  if(!o.address || !o.city || !o.customer_name || !o.phone){ toast('Verify customer address and details first'); openOrder(id); return; }
+  if(o.tracking_number){ toast('This order is already booked'); return; }
+  if(!confirm('Book this verified order with PostEx?')) return;
+  const b=document.querySelector(`[data-book-order="${CSS.escape(id)}"]`); if(b){b.disabled=true;b.textContent='Booking…';}
+  try{const r=await api(`/api/orders/${encodeURIComponent(id)}/book-courier`,{method:'POST',auth:true});Object.assign(o,{courier:r.courier,tracking_number:r.trackingNumber,status:'shipped',courier_status:'Booked'});toast('Booked with PostEx: '+r.trackingNumber);renderOrders();renderDashboard();}
+  catch(e){toast(e.message);if(b){b.disabled=false;b.textContent='Book PostEx';}}
 }
 function printCourierSlip(){
   const o=state.currentOrder;if(!o||!o.tracking_number)return;
@@ -1452,6 +1461,7 @@ document.addEventListener('click', e => {
     document.querySelectorAll('#orderTabs button').forEach(b => b.classList.toggle('on', b === oTab));
     return renderOrders();
   }
+  const qb = t.closest('[data-book-order]'); if (qb){ e.stopPropagation(); return quickBookCourier(qb.dataset.bookOrder); }
   const row = t.closest('[data-order-id]'); if (row) return openOrder(row.dataset.orderId);
   const st = t.closest('[data-status-set]'); if (st) return setOrderStatus(st.dataset.statusSet);
   const ep = t.closest('[data-edit-product]'); if (ep) return openProductModal(ep.dataset.editProduct);
