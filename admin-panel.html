@@ -569,7 +569,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
     <div class="sub" style="margin-bottom:8px">Status</div>
     <div class="statusbtns" id="orderStatusBtns"></div>
     <div class="err" id="orderErr"></div>
-    <div class="foot"><button type="button" class="btn" id="bookCourierBtn">Book with PostEx</button><button type="button" class="btn" data-close>Close</button></div>
+    <div class="foot"><button type="button" class="btn" id="editOrderBtn">Edit details</button><button type="button" class="btn" id="bookCourierBtn">Book with PostEx</button><button type="button" class="btn" id="printSlipBtn" disabled>Print slip</button><button type="button" class="btn" data-close>Close</button></div>
   </div>
 </div>
 
@@ -725,6 +725,7 @@ function openOrder(id){
   $('orderItems').innerHTML = items.map(i => { const bits = []; if (i.personalization) bits.push('Name: ' + i.personalization); if (i.photo) bits.push('Photo: ' + i.photo); if (i.frameSize) bits.push('Frame: ' + i.frameSize); if (i.size) bits.push('Size: ' + i.size); if (i.occasion) bits.push('Occasion: ' + i.occasion); if (i.note) bits.push('Note: ' + i.note); if (i.giftNote) bits.push('Gift note: ' + i.giftNote); return `<div><span>${esc(i.name || i.sku)} × ${esc(i.quantity)}${bits.length ? `<div class="sub">${esc(bits.join(' | '))}</div>` : ''}</span><span>${money(Number(i.price || 0) * Number(i.quantity || 0))}</span></div>`; }).join('') || '<div><span class="sub">No items</span></div>';
   renderOrderTimeline(o);
   $('orderStatusBtns').innerHTML = STATUSES.map(s => `<button class="s-${s} ${s === o.status ? 'on' : ''}" data-status-set="${s}" ${s === o.status ? 'disabled' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</button>`).join('');
+  $('printSlipBtn').disabled = !o.tracking_number;
   $('orderErr').textContent = '';
   $('orderModal').hidden = false;
 }
@@ -751,9 +752,24 @@ async function setOrderStatus(status){
 async function bookCourier(){
   const o=state.currentOrder;if(!o)return;
   const btn=$('bookCourierBtn');btn.disabled=true;$('orderErr').textContent='Booking shipment with PostEx…';
-  try{const r=await api(`/api/orders/${encodeURIComponent(orderId(o))}/book-courier`,{method:'POST',auth:true});o.courier=r.courier;o.tracking_number=r.trackingNumber;o.status='shipped';$('orderErr').textContent='Booked successfully. Tracking: '+r.trackingNumber;renderOrders();renderDashboard();}
+  try{const r=await api(`/api/orders/${encodeURIComponent(orderId(o))}/book-courier`,{method:'POST',auth:true});o.courier=r.courier;o.tracking_number=r.trackingNumber;o.status='shipped';$('printSlipBtn').disabled=false;$('orderErr').textContent='Booked successfully. Tracking: '+r.trackingNumber;renderOrders();renderDashboard();}
   catch(e){$('orderErr').textContent=e.message;}
   finally{btn.disabled=false;}
+}
+function printCourierSlip(){
+  const o=state.currentOrder;if(!o||!o.tracking_number)return;
+  const items=parse(o.items,[]);const rows=items.map(i=>`<tr><td>${esc(i.name||i.sku||'Item')}</td><td>${esc(i.quantity||1)}</td><td>Rs. ${money(i.price||0)}</td></tr>`).join('');
+  const w=window.open('','_blank','width=800,height=900');if(!w)return;
+  w.document.write(`<!doctype html><html><head><title>GiftWALA Courier Slip - ${esc(orderId(o))}</title><style>body{font:14px Arial;color:#111;margin:32px}h1{margin:0;color:#b8860b}h2{border-bottom:2px solid #b8860b;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:9px;text-align:left}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f7f3ea;padding:15px}.tracking{font-size:22px;font-weight:700;letter-spacing:1px;border:2px dashed #b8860b;padding:14px;text-align:center;margin:18px 0}@media print{button{display:none}}</style></head><body><h1>GiftWALA</h1><p>Courier Shipment Slip</p><div class="tracking">Tracking: ${esc(o.tracking_number)}</div><h2>Customer details</h2><div class="meta"><b>Name</b><span>${esc(o.customer_name)}</span><b>Phone</b><span>${esc(o.phone)}</span><b>City</b><span>${esc(o.city||'-')}</span><b>Address</b><span>${esc(o.address)}</span><b>Payment</b><span>${esc(o.payment_method)}</span><b>Order ID</b><span>${esc(orderId(o))}</span></div><h2>Items</h2><table><thead><tr><th>Product</th><th>Qty</th><th>Price</th></tr></thead><tbody>${rows}</tbody></table><h2>Total: Rs. ${money(o.total)}</h2><p>Delivery charges included where applicable. Confirm customer details before dispatch.</p><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close();
+}
+function editOrderDetails(){
+  const o=state.currentOrder;if(!o)return;const d=$('orderDetail');
+  d.innerHTML=`<div class="form" style="display:grid;gap:10px"><label>Name<input class="input" id="editOrderName" value="${esc(o.customer_name||'')}"></label><label>WhatsApp<input class="input" id="editOrderPhone" value="${esc(o.phone||'')}"></label><label>Email<input class="input" id="editOrderEmail" value="${esc(o.email||'')}"></label><label>City<input class="input" id="editOrderCity" value="${esc(o.city||'')}"></label><label>Address<textarea class="input" id="editOrderAddress">${esc(o.address||'')}</textarea></label><label>Payment method<input class="input" id="editOrderPayment" value="${esc(o.payment_method||'')}"></label><label>Payment reference<input class="input" id="editOrderReference" value="${esc(o.payment_reference||'')}"></label><label>Notes<textarea class="input" id="editOrderMessage">${esc(o.message||'')}</textarea></label><div class="row"><button type="button" class="btn primary" id="saveOrderDetailsBtn">Save details</button><button type="button" class="btn" id="cancelEditOrderBtn">Cancel</button></div></div>`;
+  $('saveOrderDetailsBtn').onclick=saveOrderDetails;$('cancelEditOrderBtn').onclick=()=>openOrder(orderId(o));
+}
+async function saveOrderDetails(){
+  const o=state.currentOrder;const body={customer_name:$('editOrderName').value.trim(),phone:$('editOrderPhone').value.trim(),email:$('editOrderEmail').value.trim(),city:$('editOrderCity').value.trim(),address:$('editOrderAddress').value.trim(),payment_method:$('editOrderPayment').value.trim(),payment_reference:$('editOrderReference').value.trim(),message:$('editOrderMessage').value.trim()};
+  try{const r=await api(`/api/orders/${encodeURIComponent(orderId(o))}/details`,{method:'PATCH',body,auth:true});Object.assign(o,r);toast('Customer details updated');renderOrders();openOrder(orderId(o));}catch(e){$('orderErr').textContent=e.message;}
 }
 
 /* ---------- Products ---------- */
@@ -1445,6 +1461,8 @@ document.addEventListener('click', e => {
 });
 $('orderSearch').addEventListener('input', renderOrders);
 if($('bookCourierBtn')) $('bookCourierBtn').addEventListener('click', bookCourier);
+if($('printSlipBtn')) $('printSlipBtn').addEventListener('click', printCourierSlip);
+if($('editOrderBtn')) $('editOrderBtn').addEventListener('click', editOrderDetails);
 $('productSearch').addEventListener('input', renderProducts);
 $('productCat').addEventListener('change', renderProducts);
 $('productHidden').addEventListener('change', e => { state.bulkHidden = e.target.value; renderProducts(); });

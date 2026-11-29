@@ -1156,6 +1156,23 @@ export default {
         return json({ok:true,courier:'postex',trackingNumber:tracking,response:result});
       }
 
+      const editOrderMatch = url.pathname.match(/^\/api\/orders\/([^/]+)\/details$/);
+      if (editOrderMatch && req.method === 'PATCH') {
+        const denied = await admin(req, env); if (denied) return denied;
+        const b = asObject(await body(req));
+        if (!b) return json({message:'Invalid request body'},400);
+        const clean = {
+          customer_name: sanitizeText(b.customer_name,120), phone: sanitizeText(b.phone,30),
+          email: sanitizeText(b.email,160), city: sanitizeText(b.city,80),
+          address: sanitizeText(b.address,1000), message: sanitizeText(b.message,2000),
+          payment_method: sanitizeText(b.payment_method,120), payment_reference: sanitizeText(b.payment_reference,120)
+        };
+        if (!clean.customer_name || !clean.phone || !clean.address) return json({message:'Name, phone and address are required'},400);
+        const result = await env.DB.prepare(`UPDATE orders SET customer_name=?,phone=?,email=?,city=?,address=?,message=?,payment_method=?,payment_reference=? WHERE id=?`).bind(clean.customer_name,clean.phone,clean.email,clean.city,clean.address,clean.message,clean.payment_method,clean.payment_reference,editOrderMatch[1]).run();
+        if (!result.meta.changes) return json({message:'Order not found'},404);
+        return json({ok:true,...clean});
+      }
+
       const om = url.pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
       if (om && req.method === 'PATCH') {
         const b = await body(req);
