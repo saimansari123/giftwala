@@ -1186,6 +1186,25 @@ export default {
         return json({ok:true,...clean});
       }
 
+      const billMatch = url.pathname.match(/^\/api\/orders\/([^/]+)\/airway-bill$/);
+      if (billMatch && req.method === 'GET') {
+        const denied = await admin(req, env); if (denied) return denied;
+        const order = await env.DB.prepare('SELECT tracking_number FROM orders WHERE id=?').bind(billMatch[1]).first();
+        if (!order?.tracking_number) return json({message:'Book this order with PostEx first.'},400);
+        const row = await env.DB.prepare("SELECT value FROM builder_settings WHERE key='postexApiKey'").first();
+        if (!row?.value) return json({message:'PostEx API key is missing.'},400);
+        const endpoint = 'https://api.postex.pk/services/integration/api/order/v1/get-invoice?trackingNumbers=' + encodeURIComponent(order.tracking_number);
+        const upstream = await fetch(endpoint,{headers:{token:row.value,Accept:'application/pdf'}});
+        const type = upstream.headers.get('content-type') || '';
+        if (!upstream.ok) return json({message:'PostEx airway bill request failed',detail:await upstream.text()},502);
+        if (type.includes('pdf')) return new Response(upstream.body,{status:200,headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="postex-airway-bill-${billMatch[1]}.pdf"`}});
+        const result = await upstream.json().catch(()=>null);
+        const encoded = result?.pdf || result?.data?.pdf || result?.dist?.pdf;
+        if (!encoded) return json({message:'PostEx did not return an airway bill PDF',response:result},502);
+        const bytes = Uint8Array.from(atob(encoded.replace(/^data:application\/pdf;base64,/,'')).split('').map(c=>c.charCodeAt(0)));
+        return new Response(bytes,{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="postex-airway-bill-${billMatch[1]}.pdf"`}});
+      }
+
       const om = url.pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
       if (om && req.method === 'PATCH') {
         const b = await body(req);

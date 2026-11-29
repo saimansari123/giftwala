@@ -569,7 +569,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
     <div class="sub" style="margin-bottom:8px">Status</div>
     <div class="statusbtns" id="orderStatusBtns"></div>
     <div class="err" id="orderErr"></div>
-    <div class="foot"><button type="button" class="btn" id="editOrderBtn">Edit details</button><button type="button" class="btn" id="bookCourierBtn">Book with PostEx</button><button type="button" class="btn" id="printSlipBtn" disabled>Print slip</button><button type="button" class="btn" data-close>Close</button></div>
+    <div class="foot"><button type="button" class="btn" id="editOrderBtn">Edit details</button><button type="button" class="btn" id="bookCourierBtn">Book with PostEx</button><button type="button" class="btn" id="printSlipBtn" disabled>PostEx airway bill</button><button type="button" class="btn" data-close>Close</button></div>
   </div>
 </div>
 
@@ -758,6 +758,10 @@ async function bookCourier(){
 }
 function printCourierSlip(){
   const o=state.currentOrder;if(!o||!o.tracking_number)return;
+  const btn=$('printSlipBtn');btn.disabled=true;btn.textContent='Loading airway bill…';
+  fetch(`/api/orders/${encodeURIComponent(orderId(o))}/airway-bill`,{headers:{Authorization:'Bearer '+(localStorage.getItem(TOKEN_KEY)||'')}}).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||'Airway bill request failed');const blob=await r.blob();window.open(URL.createObjectURL(blob),'_blank');}).catch(e=>{$('orderErr').textContent=e.message}).finally(()=>{btn.disabled=false;btn.textContent='PostEx airway bill'});
+  return;
+  /* local fallback retained below for offline orders */
   const items=parse(o.items,[]);const rows=items.map(i=>`<tr><td>${esc(i.name||i.sku||'Item')}</td><td>${esc(i.quantity||1)}</td><td>Rs. ${money(i.price||0)}</td></tr>`).join('');
   const w=window.open('','_blank','width=800,height=900');if(!w)return;
   w.document.write(`<!doctype html><html><head><title>GiftWALA Courier Slip - ${esc(orderId(o))}</title><style>body{font:14px Arial;color:#111;margin:32px}h1{margin:0;color:#b8860b}h2{border-bottom:2px solid #b8860b;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:9px;text-align:left}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f7f3ea;padding:15px}.tracking{font-size:22px;font-weight:700;letter-spacing:1px;border:2px dashed #b8860b;padding:14px;text-align:center;margin:18px 0}@media print{button{display:none}}</style></head><body><h1>GiftWALA</h1><p>Courier Shipment Slip</p><div class="tracking">Tracking: ${esc(o.tracking_number)}</div><h2>Customer details</h2><div class="meta"><b>Name</b><span>${esc(o.customer_name)}</span><b>Phone</b><span>${esc(o.phone)}</span><b>City</b><span>${esc(o.city||'-')}</span><b>Address</b><span>${esc(o.address)}</span><b>Payment</b><span>${esc(o.payment_method)}</span><b>Order ID</b><span>${esc(orderId(o))}</span></div><h2>Items</h2><table><thead><tr><th>Product</th><th>Qty</th><th>Price</th></tr></thead><tbody>${rows}</tbody></table><h2>Total: Rs. ${money(o.total)}</h2><p>Delivery charges included where applicable. Confirm customer details before dispatch.</p><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close();
