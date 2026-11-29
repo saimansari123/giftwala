@@ -178,7 +178,8 @@ async function load(){const r=await fetch('/api/products/'+encodeURIComponent(id
     if (!prod || seoDone) return;
     seoDone = true;
     var desc = (prod.description || 'A personalised GiftWALA gift — made to order in Pakistan.').slice(0, 155);
-    var img = (Array.isArray(prod.images) && prod.images[0]) || prod.imageUrl || ('/assets/products/' + prod.sku + '.png');
+    var imgs = (Array.isArray(prod.images) ? prod.images : []).filter(Boolean);
+    var img = imgs[0] || prod.imageUrl || ('/assets/products/' + prod.sku + '.png');
     var set = function (el, attr, val) { if (el) el.setAttribute(attr, val); };
     set(document.getElementById('metaDesc'), 'content', desc);
     set(document.getElementById('ogTitle'), 'content', prod.name + ' | GiftWALA');
@@ -190,14 +191,18 @@ async function load(){const r=await fetch('/api/products/'+encodeURIComponent(id
     ld.textContent = JSON.stringify({
       '@context': 'https://schema.org', '@type': 'Product',
       name: prod.name, description: prod.description || undefined,
-      image: img.indexOf('http') === 0 ? img : location.origin + img,
+      image: (imgs.length ? imgs : [img]).map(function(src){ return src.indexOf('http') === 0 ? src : location.origin + src; }),
       sku: prod.sku, category: prod.category,
       brand: { '@type': 'Brand', name: 'GiftWALA' },
       offers: {
         '@type': 'Offer', url: location.href, priceCurrency: 'PKR',
         price: Number(prod.salePrice || prod.price || 0),
-        availability: Number(prod.stock || 0) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
-      }
+        availability: Number(prod.stock || 0) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        seller: { '@type': 'Organization', name: 'GiftWALA' },
+        shippingDetails: { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: 300, currency: 'PKR' }, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'PK' } },
+        hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', applicableCountry: 'PK', returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted' }
+      },
+      potentialAction: { '@type': 'BuyAction', target: location.href }
     });
     document.head.appendChild(ld);
   }
