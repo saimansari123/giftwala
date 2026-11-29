@@ -1135,7 +1135,7 @@ export default {
         const orderId = bookMatch[1];
         const order = await env.DB.prepare('SELECT * FROM orders WHERE id=?').bind(orderId).first();
         if (!order) return json({message:'Order not found'},404);
-        const settings = await env.DB.prepare("SELECT key,value FROM builder_settings WHERE key IN ('activeCourier','postexApiKey','courierAccountId')").all();
+        const settings = await env.DB.prepare("SELECT key,value FROM builder_settings WHERE key IN ('activeCourier','postexApiKey','postexPickupAddressCode','postexStoreAddressCode','courierAccountId')").all();
         const cfg = Object.fromEntries((settings.results||[]).map(x=>[x.key,x.value]));
         if (cfg.activeCourier !== 'postex') return json({message:'Select PostEx as the active courier first.'},400);
         if (!cfg.postexApiKey) return json({message:'PostEx API key is missing in Delivery & Settings.'},400);
@@ -1147,13 +1147,26 @@ export default {
           deliveryAddress: order.address, transactionNotes: order.message || '', cityName: order.city || 'Faisalabad',
           invoiceDivision: 1, items: items.reduce((n,i)=>n+Number(i.quantity||1),0), orderType: 'Normal', bookingWeight: 1
         };
-        if (cfg.courierAccountId) payload.storeAddressCode = cfg.courierAccountId;
+        if (cfg.postexPickupAddressCode) payload.pickupAddressCode = cfg.postexPickupAddressCode;
+        if (cfg.postexStoreAddressCode) payload.storeAddressCode = cfg.postexStoreAddressCode;
+        if (!payload.pickupAddressCode && !payload.storeAddressCode && cfg.courierAccountId) payload.storeAddressCode = cfg.courierAccountId;
+        if (!payload.pickupAddressCode && !payload.storeAddressCode) return json({message:'PostEx pickup/store address code is missing. Add it in Delivery & Settings.'},400);
         const upstream = await fetch('https://api.postex.pk/services/integration/api/order/v3/create-order', {method:'POST', headers:{token:cfg.postexApiKey,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
         const result = await upstream.json().catch(()=>({}));
         const tracking = result?.dist?.trackingNumber || result?.dist?.tracking_number || result?.trackingNumber || '';
         if (!upstream.ok || (result.statusCode && String(result.statusCode) !== '200') || !tracking) return json({message:result.statusMessage || result.message || 'PostEx rejected the shipment', response:result},502);
         await env.DB.prepare('UPDATE orders SET courier=?,tracking_number=?,courier_status=?,status=? WHERE id=?').bind('postex',tracking,result?.dist?.orderStatus || 'UnBooked','shipped',orderId).run();
         return json({ok:true,courier:'postex',trackingNumber:tracking,response:result});
+      }
+
+      if (url.pathname === '/api/admin/postex/addresses' && req.method === 'GET') {
+        const denied = await admin(req, env); if (denied) return denied;
+        const row = await env.DB.prepare("SELECT value FROM builder_settings WHERE key='postexApiKey'").first();
+        if (!row?.value) return json({message:'PostEx API key is missing.'},400);
+        const upstream = await fetch('https://api.postex.pk/services/integration/api/order/v1/get-merchant-address', {headers:{token:row.value}});
+        const result = await upstream.json().catch(()=>({}));
+        if (!upstream.ok) return json({message:'PostEx address lookup failed',response:result},502);
+        return json({addresses:(result.dist||[]).map(a=>({addressCode:a.addressCode||a.merchantAddressCode||'',city:a.cityName||'',address:a.address||'',type:a.addressType||''}))});
       }
 
       const editOrderMatch = url.pathname.match(/^\/api\/orders\/([^/]+)\/details$/);
