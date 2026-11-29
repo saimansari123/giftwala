@@ -569,7 +569,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
     <div class="sub" style="margin-bottom:8px">Status</div>
     <div class="statusbtns" id="orderStatusBtns"></div>
     <div class="err" id="orderErr"></div>
-    <div class="foot"><button type="button" class="btn" data-close>Close</button></div>
+    <div class="foot"><button type="button" class="btn" id="bookCourierBtn">Book with PostEx</button><button type="button" class="btn" data-close>Close</button></div>
   </div>
 </div>
 
@@ -747,6 +747,13 @@ async function setOrderStatus(status){
     renderAll(); openOrder(orderId(o));
     toast('Order status updated');
   } catch (e) { $('orderErr').textContent = e.message; }
+}
+async function bookCourier(){
+  const o=state.currentOrder;if(!o)return;
+  const btn=$('bookCourierBtn');btn.disabled=true;$('orderErr').textContent='Booking shipment with PostEx…';
+  try{const r=await api(`/api/orders/${encodeURIComponent(orderId(o))}/book-courier`,{method:'POST',auth:true});o.courier=r.courier;o.tracking_number=r.trackingNumber;o.status='shipped';$('orderErr').textContent='Booked successfully. Tracking: '+r.trackingNumber;renderOrders();renderDashboard();}
+  catch(e){$('orderErr').textContent=e.message;}
+  finally{btn.disabled=false;}
 }
 
 /* ---------- Products ---------- */
@@ -1437,6 +1444,7 @@ document.addEventListener('click', e => {
   }
 });
 $('orderSearch').addEventListener('input', renderOrders);
+if($('bookCourierBtn')) $('bookCourierBtn').addEventListener('click', bookCourier);
 $('productSearch').addEventListener('input', renderProducts);
 $('productCat').addEventListener('change', renderProducts);
 $('productHidden').addEventListener('change', e => { state.bulkHidden = e.target.value; renderProducts(); });

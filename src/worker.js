@@ -1129,6 +1129,33 @@ export default {
       }
 
       // Update order status (admin only)
+      const bookMatch = url.pathname.match(/^\/api\/orders\/([^/]+)\/book-courier$/);
+      if (bookMatch && req.method === 'POST') {
+        const denied = await admin(req, env); if (denied) return denied;
+        const orderId = bookMatch[1];
+        const order = await env.DB.prepare('SELECT * FROM orders WHERE id=?').bind(orderId).first();
+        if (!order) return json({message:'Order not found'},404);
+        const settings = await env.DB.prepare("SELECT key,value FROM builder_settings WHERE key IN ('activeCourier','postexApiKey','courierAccountId')").all();
+        const cfg = Object.fromEntries((settings.results||[]).map(x=>[x.key,x.value]));
+        if (cfg.activeCourier !== 'postex') return json({message:'Select PostEx as the active courier first.'},400);
+        if (!cfg.postexApiKey) return json({message:'PostEx API key is missing in Delivery & Settings.'},400);
+        let items = []; try { items = JSON.parse(order.items || '[]'); } catch (_) {}
+        const payload = {
+          orderRefNumber: String(order.id), invoicePayment: String(order.total || 0),
+          orderDetail: items.map(i => `${i.name || i.sku || 'Item'} x${i.quantity || 1}`).join(', '),
+          customerName: order.customer_name, customerPhone: String(order.phone || '').replace(/^\+92/, '0'),
+          deliveryAddress: order.address, transactionNotes: order.message || '', cityName: order.city || 'Faisalabad',
+          invoiceDivision: 1, items: items.reduce((n,i)=>n+Number(i.quantity||1),0), orderType: 'Normal', bookingWeight: 1
+        };
+        if (cfg.courierAccountId) payload.storeAddressCode = cfg.courierAccountId;
+        const upstream = await fetch('https://api.postex.pk/services/integration/api/order/v3/create-order', {method:'POST', headers:{token:cfg.postexApiKey,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        const result = await upstream.json().catch(()=>({}));
+        const tracking = result?.dist?.trackingNumber || result?.dist?.tracking_number || result?.trackingNumber || '';
+        if (!upstream.ok || (result.statusCode && String(result.statusCode) !== '200') || !tracking) return json({message:result.statusMessage || result.message || 'PostEx rejected the shipment', response:result},502);
+        await env.DB.prepare('UPDATE orders SET courier=?,tracking_number=?,courier_status=?,status=? WHERE id=?').bind('postex',tracking,result?.dist?.orderStatus || 'UnBooked','shipped',orderId).run();
+        return json({ok:true,courier:'postex',trackingNumber:tracking,response:result});
+      }
+
       const om = url.pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
       if (om && req.method === 'PATCH') {
         const b = await body(req);
