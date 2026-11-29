@@ -294,7 +294,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
     <section data-section="orders" hidden>
       <div class="top">
         <div><h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5A2.5 2.5 0 0 1 14 4.5"/><path d="M9 11h6M9 15h4"/></svg>Orders</h1><p>Newest first. Click an order to see its details and change its status.</p></div>
-        <div class="row"><input class="input search" id="orderSearch" placeholder="Search order, name or phone"></div>
+        <div class="row"><input class="input search" id="orderSearch" placeholder="Search order, name or phone"><button class="btn" id="bookAllCourierBtn" type="button">Book all verified with PostEx</button></div>
       </div>
       <div class="tabs" id="orderTabs">
         <button class="on" data-status="all">All</button>
@@ -707,7 +707,7 @@ function renderOrders(){
       <td><strong>#${esc(orderId(o).slice(0, 8))}</strong></td><td>${dateOf(o.created_at)}</td>
       <td>${esc(o.customer_name)}<div class="sub">${esc(o.phone)}</div></td>
       <td>${items.reduce((a, i) => a + Number(i.quantity || 0), 0)}</td>
-      <td class="num">${money(o.total)}</td><td>${esc(o.payment_method)}</td><td>${pill(o.status)}${o.tracking_number ? `<div class="sub">${esc(o.tracking_number)}</div>` : `<button type="button" class="btn" style="margin-top:8px;padding:6px 10px;font-size:12px" data-book-order="${esc(orderId(o))}">Book PostEx</button>`}</td></tr>`;
+      <td class="num">${money(o.total)}</td><td>${esc(o.payment_method)}</td><td>${pill(o.status)}${o.tracking_number ? `<div class="sub">${esc(o.tracking_number)}</div>` : ''}</td></tr>`;
   }).join('') || `<tr><td colspan="7" class="empty">No orders match this filter.</td></tr>`;
 }
 function openOrder(id){
@@ -764,6 +764,14 @@ async function quickBookCourier(id){
   const b=document.querySelector(`[data-book-order="${CSS.escape(id)}"]`); if(b){b.disabled=true;b.textContent='Booking…';}
   try{const r=await api(`/api/orders/${encodeURIComponent(id)}/book-courier`,{method:'POST',auth:true});Object.assign(o,{courier:r.courier,tracking_number:r.trackingNumber,status:'shipped',courier_status:'Booked'});toast('Booked with PostEx: '+r.trackingNumber);renderOrders();renderDashboard();}
   catch(e){toast(e.message);if(b){b.disabled=false;b.textContent='Book PostEx';}}
+}
+async function bookAllVerified(){
+  const list=state.orders.filter(o=>!o.tracking_number&&o.status!=='cancelled'&&o.address&&o.city&&o.customer_name&&o.phone);
+  if(!list.length){toast('No verified unbooked orders found');return;}
+  if(!confirm(`Book ${list.length} verified orders with PostEx?`))return;
+  const btn=$('bookAllCourierBtn');btn.disabled=true;btn.textContent='Booking…';let done=0,failed=0;
+  for(const o of list){try{const r=await api(`/api/orders/${encodeURIComponent(orderId(o))}/book-courier`,{method:'POST',auth:true});Object.assign(o,{courier:r.courier,tracking_number:r.trackingNumber,status:'shipped',courier_status:'Booked'});done++;}catch(e){failed++;}}
+  btn.disabled=false;btn.textContent='Book all verified with PostEx';renderOrders();renderDashboard();toast(`Booked ${done} orders${failed?`; ${failed} failed`:''}`);
 }
 function printCourierSlip(){
   const o=state.currentOrder;if(!o||!o.tracking_number)return;
@@ -1461,7 +1469,6 @@ document.addEventListener('click', e => {
     document.querySelectorAll('#orderTabs button').forEach(b => b.classList.toggle('on', b === oTab));
     return renderOrders();
   }
-  const qb = t.closest('[data-book-order]'); if (qb){ e.stopPropagation(); return quickBookCourier(qb.dataset.bookOrder); }
   const row = t.closest('[data-order-id]'); if (row) return openOrder(row.dataset.orderId);
   const st = t.closest('[data-status-set]'); if (st) return setOrderStatus(st.dataset.statusSet);
   const ep = t.closest('[data-edit-product]'); if (ep) return openProductModal(ep.dataset.editProduct);
@@ -1477,6 +1484,7 @@ document.addEventListener('click', e => {
 });
 $('orderSearch').addEventListener('input', renderOrders);
 if($('bookCourierBtn')) $('bookCourierBtn').addEventListener('click', bookCourier);
+if($('bookAllCourierBtn')) $('bookAllCourierBtn').addEventListener('click', bookAllVerified);
 if($('printSlipBtn')) $('printSlipBtn').addEventListener('click', printCourierSlip);
 if($('editOrderBtn')) $('editOrderBtn').addEventListener('click', editOrderDetails);
 $('productSearch').addEventListener('input', renderProducts);
