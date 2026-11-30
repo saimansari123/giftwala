@@ -1508,7 +1508,23 @@ function shareProduct(){
   var shareWithImage=function(){
     if(!navigator.share){location.href="https://wa.me/?text="+encodeURIComponent(text);return;}
     fetch(imgSrc).then(function(r){return r.blob()}).then(function(blob){
-      var ext=(blob.type||"image/jpeg").split("/")[1]||"jpeg",file=new File([blob],"giftwala-product."+ext,{type:blob.type||"image/jpeg"});
+      return new Promise(function(resolve){
+        var img=new Image(); img.onload=function(){
+          var c=document.createElement("canvas"),ctx=c.getContext("2d"),w=1200,h=1450;
+          c.width=w;c.height=h;ctx.fillStyle="#120f0b";ctx.fillRect(0,0,w,h);
+          var scale=Math.min((w-100)/img.width,760/img.height),iw=img.width*scale,ih=img.height*scale;
+          ctx.drawImage(img,(w-iw)/2,45,iw,ih);
+          ctx.fillStyle="#eab83f";ctx.font="bold 34px Arial";ctx.fillText("GIFTWALA",55,875);
+          ctx.fillStyle="#fff8e8";ctx.font="bold 46px Arial";
+          var words=p.name.split(" "),line="",y=940; words.forEach(function(word){var t=line?line+" "+word:word;if(ctx.measureText(t).width>w-110){ctx.fillText(line,55,y);y+=58;line=word}else line=t}); if(line)ctx.fillText(line,55,y);
+          y+=75;ctx.fillStyle="#f0bd3f";ctx.font="bold 42px Arial";ctx.fillText(rs(price(p)),55,y);
+          y+=65;ctx.fillStyle="#d8cdb9";ctx.font="24px Arial";var d=(p.desc||"Personalised gift from GiftWALA.").slice(0,170);line="";d.split(" ").forEach(function(word){var t=line?line+" "+word:word;if(ctx.measureText(t).width>w-110){ctx.fillText(line,55,y);y+=34;line=word}else line=t});if(line)ctx.fillText(line,55,y);
+          y=h-55;ctx.fillStyle="#eab83f";ctx.font="22px Arial";ctx.fillText("Shop now: "+url,w-600,y);
+          c.toBlob(function(card){resolve(card||blob);},"image/jpeg",0.9);
+        }; img.onerror=function(){resolve(blob)};img.src=URL.createObjectURL(blob);
+      });
+    }).then(function(card){
+      var file=new File([card],"giftwala-product-card.jpg",{type:"image/jpeg"});
       if(navigator.canShare&&navigator.canShare({files:[file]}))data.files=[file];
       return navigator.share(data);
     }).catch(function(){return navigator.share(data)}).catch(function(){});
