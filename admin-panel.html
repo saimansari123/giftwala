@@ -523,6 +523,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
       <label>Stock<input class="input" name="stock" type="number" min="0" step="1" required></label>
       <label>Sizes<input class="input" name="sizes" placeholder="S, M, L, XL"><span class="hint">Separate with commas. Leave empty if none.</span></label>
       <label class="full">Description<textarea class="input" name="description"></textarea></label>
+      <label class="full">Category sizes / options<input class="input" name="sizes" placeholder="A5 - Rs. 699, A4 - Rs. 999, A3 - Rs. 1,399"><span class="hint">For Frames &amp; Wall Art, enter comma-separated options. Leave empty if this category has no size options.</span></label>
       <label class="full">Product Card Image<input class="input" type="file" id="pCardImage" accept="image/png,image/jpeg,image/webp">
         <span class="hint">This image shows on product cards. Recommended 300 × 300 px. PNG, JPG or WEBP, up to 7MB.</span>
         <div class="imgs" id="pCardImgList"></div></label>
@@ -578,7 +579,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
 <script>
 const TOKEN_KEY = 'giftwala_admin_token';
 const STATUSES = ['pending','confirmed','shipped','delivered','cancelled'];
-const state = { orders:[], products:[], categories:[], categoryDescriptions:{}, categoryImages:{}, reviews:[], settings:{}, coupons:[], couponEnabled:null, selectedProducts:new Set(), bulkHidden:'all', reviewFilter:'all', orderFilter:'all', productImages:[], productImagesDirty:false, categoryImage:'', editingProduct:null, editingCategory:null };
+const state = { orders:[], products:[], categories:[], categoryDescriptions:{}, categoryImages:{}, categorySizes:{}, reviews:[], settings:{}, coupons:[], couponEnabled:null, selectedProducts:new Set(), bulkHidden:'all', reviewFilter:'all', orderFilter:'all', productImages:[], productImagesDirty:false, categoryImage:'', editingProduct:null, editingCategory:null };
 // Review moderation (approve/reject) has no server endpoint yet, so it is
 // kept in this browser only (see ADMIN-GUIDE.md). Delete uses the live API.
 
@@ -630,17 +631,18 @@ function setView(v){
 
 /* ---------- Loading ---------- */
 async function loadAll(){
-  const [orders, products, categories, descriptions, images, reviews, settings] = await Promise.all([
+  const [orders, products, categories, descriptions, images, sizes, reviews, settings] = await Promise.all([
     api('/api/orders', {auth:true}),
     api('/api/admin/products', {auth:true}),
     api('/api/categories'),
     api('/api/category-descriptions'),
     api('/api/category-settings'),
+    api('/api/category-sizes'),
     api('/api/reviews?all=1', {auth:true}).catch(() => api('/api/reviews')),
     api('/api/admin/builder-settings', {auth:true}),
   ]);
   state.orders = orders; state.products = products; state.categories = categories;
-  state.categoryDescriptions = descriptions; state.categoryImages = images;
+  state.categoryDescriptions = descriptions; state.categoryImages = images; state.categorySizes = sizes || {};
   state.reviews = reviews; state.settings = settings;
   // Coupons: no Worker endpoint exists yet (see ADMIN-GUIDE.md). A 404 means
   // "not yet enabled on server" — the panel keeps working without coupons.
@@ -998,6 +1000,7 @@ function renderCategories(){
       <div class="thumb" style="width:100%;height:120px;margin-bottom:12px;background-image:url('${esc(img)}')"></div>
       <strong>${esc(name)}</strong>
       <div class="sub">${esc(state.categoryDescriptions[name] || 'No description yet')} · ${count} products</div>
+      ${state.categorySizes[name]?.length ? `<div class="sub" style="margin-top:6px"><b>Options:</b> ${esc(state.categorySizes[name].join(' · '))}</div>` : ''}
       <div class="row" style="margin-top:12px"><button class="btn sm" data-edit-category="${esc(name)}">Edit</button></div>
     </div>`;
   }).join('') || '<div class="empty card">No categories yet.</div>';
@@ -1008,6 +1011,7 @@ function openCategoryModal(name){
   $('cmTitle').textContent = name ? 'Edit category' : 'New category';
   f.name.value = name || '';
   f.description.value = name ? (state.categoryDescriptions[name] || '') : '';
+  f.sizes.value = name ? (state.categorySizes[name] || []).join(', ') : '';
   state.categoryImage = name ? (state.categoryImages[name] || '') : '';
   renderCategoryImage();
   $('categoryErr').textContent = '';
@@ -1022,6 +1026,7 @@ async function saveCategory(e){
   e.preventDefault();
   const f = $('categoryForm'), btn = $('categorySave');
   const name = f.name.value.trim(), description = f.description.value.trim();
+  const sizes = f.sizes.value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 20);
   if (!name) return;
   btn.disabled = true; $('categoryErr').textContent = '';
   try {
@@ -1030,7 +1035,7 @@ async function saveCategory(e){
     } else if (state.editingCategory !== name){
       await api('/api/categories/by-name/' + encodeURIComponent(state.editingCategory), {method:'PATCH', body:{name}, auth:true});
     }
-    await api('/api/admin/category-settings', {method:'PATCH', body:{name, description, image: state.categoryImage}, auth:true});
+    await api('/api/admin/category-settings', {method:'PATCH', body:{name, description, image: state.categoryImage, sizes}, auth:true});
     $('categoryModal').hidden = true;
     await loadAll();
     toast('Category saved');

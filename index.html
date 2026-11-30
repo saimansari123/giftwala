@@ -1433,9 +1433,14 @@ function renderShop(skeleton){
 }
 
 /* ---------- product ---------- */
+var CATEGORY_SIZES={};
+fetch('/api/category-sizes').then(function(r){return r.ok?r.json():{} }).then(function(x){CATEGORY_SIZES=x||{};}).catch(function(){});
+function frameSizeOptions(p){var raw=CATEGORY_SIZES[p.cat];if(!Array.isArray(raw)||!raw.length)raw=['A5 - Rs. 699','A4 - Rs. 999','A3 - Rs. 1,399'];return raw.map(function(item){var text=String(item),m=text.match(/^(.+?)\s*(?:-|–|—|:)\s*Rs\.?\s*([\d,]+)/i);return {label:(m?m[1]:text).trim(),price:m?Number(m[2].replace(/,/g,'')):999};});}
+function applyFrameSizeOptions(p){var sel=$("pvSize");if(!sel)return;var opts=frameSizeOptions(p);sel.innerHTML=opts.map(function(o,i){return '<option value="'+esc(o.label)+'" data-price="'+o.price+'"'+(i===1?' selected':'')+'>'+esc(o.label)+' — Rs. '+o.price.toLocaleString()+'</option>';}).join('');var hint=sel.parentElement&&sel.parentElement.querySelector('small');if(hint)hint.textContent='Choose a size: '+opts.map(function(o){return o.label+' Rs. '+o.price.toLocaleString();}).join(' · ')+'.';}
+function selectedFramePrice(){var o=$("pvSize")&&$("pvSize").selectedOptions[0];return o?Number(o.dataset.price||999):999;}
 function productDetails(p){
   var s=((p.name||'')+' '+(p.desc||'')+' '+(p.cat||'')).toLowerCase(), rows=[];
-  if(/frame|wall art|collage|mirror/.test(s)){rows=[/led/.test(s)?'LED frame/lamp format as shown in the product image':'Frame size options: A5 Rs. 699, A4 Rs. 999, A3 Rs. 1,399','Photo/artwork is confirmed with you on WhatsApp before production','Packed securely and ready to gift'];}
+  if(/frame|wall art|collage|mirror/.test(s)){rows=[/led/.test(s)?'LED frame/lamp format as shown in the product image':'Frame size options: '+frameSizeOptions(p).map(function(o){return o.label+' Rs. '+o.price.toLocaleString();}).join(' · '),'Photo/artwork is confirmed with you on WhatsApp before production','Packed securely and ready to gift'];}
   else if(/gift box|deal box/.test(s)){rows=['Ready-to-gift box with the items listed in the product title','Name, photo or design details are confirmed on WhatsApp before making','Gift note and personalisation can be added at checkout'];}
   else if(/mug|bottle/.test(s)){rows=['Personalised name, photo or short message printed as shown','Artwork is confirmed with you on WhatsApp before production','Suitable for gifting; final design follows the product preview'];}
   else if(/jewell|locket|bracelet|ring|pendant/.test(s)){rows=['Personalised name, initials or engraving confirmed before making','Design and spelling are checked with you on WhatsApp','Gift-ready packing included where shown'];}
@@ -1465,7 +1470,8 @@ function openProduct(sku){
   $("pvDesc").textContent=p.desc+(custom?" Personalisation details are confirmed with you on WhatsApp before production.":" Product details and availability are confirmed with you before dispatch.");
   $("pvDetails").innerHTML=productDetails(p);
   $("pvPersonField").hidden=!custom; $("pvPhotoField").hidden=!photo;
-  $("pvSizeWrap").hidden=!((p.cat==="Frames & Wall Art"||/frame|mirror/i.test(p.name))&&!/\bled\b/i.test((p.name||'')+' '+(p.desc||'')));
+  var isFrame=((p.cat==="Frames & Wall Art"||/frame|mirror/i.test(p.name))&&!/\bled\b/i.test((p.name||'')+' '+(p.desc||'')));
+  $("pvSizeWrap").hidden=!isFrame; if(isFrame)applyFrameSizeOptions(p);
   $("pvPerson").value=""; $("pvNote").value=""; $("pvPhoto").value="";
   $("pvWish").querySelector("span").textContent=wish[sku]?"Saved in wishlist":"Save to wishlist";
   go("product");
@@ -1473,14 +1479,14 @@ function openProduct(sku){
 }
 $("qMinus").addEventListener("click",function(){qty=Math.max(1,qty-1);$("qVal").textContent=qty});
 $("qPlus").addEventListener("click",function(){qty=Math.min(9,qty+1);$("qVal").textContent=qty});
-$("pvSize").addEventListener("change",function(){var prices={A5:699,A4:999,A3:1399};if(!$("pvSizeWrap").hidden){$("pvNow").textContent=rs(prices[this.value]||999)}});
+$("pvSize").addEventListener("change",function(){if(!$("pvSizeWrap").hidden){$("pvNow").textContent=rs(selectedFramePrice())}});
 $("pvAdd").addEventListener("click",function(){
   var p=findP(curSku);
   var photo=$("pvPhoto").files&&$("pvPhoto").files[0]?$("pvPhoto").files[0].name:"";
   var note=$("pvNote").value.trim();
   if(!$("pvSizeWrap").hidden) note=(note?note+" · ":"")+"Size: "+$("pvSize").value;
   addToCart(curSku,qty,$("pvPerson").value.trim(),note,photo);
-  if(!$("pvSizeWrap").hidden){var framePrices={A5:699,A4:999,A3:1399};if(cart.length)cart[cart.length-1].price=framePrices[$("pvSize").value]||999;renderCart();}
+  if(!$("pvSizeWrap").hidden){if(cart.length)cart[cart.length-1].price=selectedFramePrice();renderCart();}
   toast("Added to your bag"); openDrawer();
 });
 $("pvBuy").addEventListener("click",function(){

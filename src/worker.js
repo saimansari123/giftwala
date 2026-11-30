@@ -554,6 +554,19 @@ export default {
         return json(Object.fromEntries(r.results.map(x => [x.key.replace('categoryDescription:', ''), x.value])));
       }
 
+      // Category-level product options (for example frame sizes).
+      if (url.pathname === '/api/category-sizes' && req.method === 'GET') {
+        const r = await env.DB.prepare(
+          "SELECT key,value FROM builder_settings WHERE key LIKE 'categorySizes:%'"
+        ).all();
+        const out = {};
+        for (const x of r.results) {
+          try { out[x.key.replace('categorySizes:', '')] = JSON.parse(x.value || '[]'); }
+          catch (_) { out[x.key.replace('categorySizes:', '')] = []; }
+        }
+        return json(out);
+      }
+
       // Create order (WITH PRODUCT VALIDATION).
       // SECURITY (2026-11-25): 10 orders / IP / hour; customer fields are
       // HTML-stripped and length-capped; phone must look like a phone
@@ -884,6 +897,15 @@ export default {
           await env.DB.prepare(
             'INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
           ).bind('categoryDescription:' + name, sanitizeText(b.description, 2000)).run();
+        }
+
+        if (Object.prototype.hasOwnProperty.call(b, 'sizes')) {
+          const sizes = Array.isArray(b.sizes)
+            ? b.sizes.map(x => sanitizeText(x, 120)).filter(Boolean).slice(0, 20)
+            : [];
+          await env.DB.prepare(
+            'INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
+          ).bind('categorySizes:' + name, JSON.stringify(sizes)).run();
         }
 
         return json({ ok: true });
