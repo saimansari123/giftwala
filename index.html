@@ -299,6 +299,10 @@ details.faq p{padding:0 20px 18px;color:var(--ink-dim);font-size:15px}
 .pv .main-img:hover img{transform:scale(1.12)}
 .pv h1{font-size:clamp(28px,3.4vw,38px);line-height:1.2;margin:8px 0 12px}
 .pv .desc{color:var(--ink-dim);margin-bottom:20px}
+.pv-details{margin:16px 0 20px;padding:15px 17px;border:1px solid var(--line-soft);border-radius:14px;background:var(--panel)}
+.pv-details h3{margin:0 0 9px;font-size:16px;color:var(--gold)}
+.pv-details ul{margin:0;padding-left:19px;color:var(--ink-dim);font-size:14px;line-height:1.55}
+.pv-details li+li{margin-top:4px}
 .qty{display:inline-flex;align-items:center;border:1px solid var(--line-soft);border-radius:99px;overflow:hidden}
 .qty button{width:44px;height:44px;background:var(--panel);border:0;color:var(--ink);font-size:19px}
 .qty output{min-width:36px;text-align:center;font-weight:800}
@@ -1011,8 +1015,9 @@ nav.main{flex:1 1 auto;justify-content:center;margin:0;padding:0;flex-wrap:nowra
       <div class="price" style="margin:0 0 6px"><span class="now" id="pvNow" style="font-size:24px"></span><span class="was" id="pvWas" style="font-size:17px"></span><span class="badge" id="pvOff" style="position:static"></span></div>
       <div class="stock" id="pvStock"></div>
       <p class="desc" id="pvDesc" style="margin-top:14px"></p>
-      <div class="field"><label for="pvPerson">Name to print (personalisation)</label><input id="pvPerson" type="text" placeholder="e.g. Happy Birthday, Ayesha" maxlength="60"></div>
-      <div class="field"><label for="pvPhoto">Your photo for this gift</label><input id="pvPhoto" type="file" accept="image/*"><small style="color:var(--ink-faint)">The file stays on your device — we confirm the photo with you on WhatsApp.</small></div>
+      <div id="pvDetails" class="pv-details"></div>
+      <div class="field" id="pvPersonField"><label for="pvPerson">Name to print (personalisation)</label><input id="pvPerson" type="text" placeholder="e.g. Happy Birthday, Ayesha" maxlength="60"></div>
+      <div class="field" id="pvPhotoField"><label for="pvPhoto">Your photo for this gift</label><input id="pvPhoto" type="file" accept="image/*"><small style="color:var(--ink-faint)">The file stays on your device — we confirm the photo with you on WhatsApp.</small></div>
       <div class="field" id="pvSizeWrap" hidden><label for="pvSize">Frame size</label><select id="pvSize"><option value="A5">A5 — Rs. 699</option><option value="A4" selected>A4 — Rs. 999</option><option value="A3">A3 — Rs. 1,399</option></select><small style="color:var(--ink-faint)">Simple frame sizes: A5 Rs. 699 · A4 Rs. 999 · A3 Rs. 1,399.</small></div>
       <div class="field"><label for="pvNote">Gift note (optional)</label><textarea id="pvNote" rows="2" maxlength="200" placeholder="A short message to include with the gift"></textarea></div>
       <div class="pv-actions">
@@ -1428,6 +1433,19 @@ function renderShop(skeleton){
 }
 
 /* ---------- product ---------- */
+function productDetails(p){
+  var s=((p.name||'')+' '+(p.desc||'')+' '+(p.cat||'')).toLowerCase(), rows=[];
+  if(/frame|wall art|collage|mirror/.test(s)){rows=['Frame size options: A5 Rs. 699, A4 Rs. 999, A3 Rs. 1,399','Photo/artwork is confirmed with you on WhatsApp before production','Packed securely and ready to gift'];}
+  else if(/gift box|deal box/.test(s)){rows=['Ready-to-gift box with the items listed in the product title','Name, photo or design details are confirmed on WhatsApp before making','Gift note and personalisation can be added at checkout'];}
+  else if(/mug|bottle/.test(s)){rows=['Personalised name, photo or short message printed as shown','Artwork is confirmed with you on WhatsApp before production','Suitable for gifting; final design follows the product preview'];}
+  else if(/jewell|locket|bracelet|ring|pendant/.test(s)){rows=['Personalised name, initials or engraving confirmed before making','Design and spelling are checked with you on WhatsApp','Gift-ready packing included where shown'];}
+  else if(/nikkah|islamic|quran|nama/.test(s)){rows=['Name, date or custom wording confirmed before printing','Design is reviewed with you on WhatsApp before production','Packed ready for gifting'];}
+  else if(/pen|journal|notebook/.test(s)){rows=['Personalised name or message where shown in the title','Spelling and design confirmed on WhatsApp before production','Gift-ready product presentation'];}
+  else if(/bag|apparel|shirt|hoodie|t-shirt/.test(s)){rows=['Personalisation and available colour/size confirmed before dispatch','Design is confirmed with you on WhatsApp first','Product details follow the selected listing'];}
+  else if(/shawl|suit|fabric|unstitch/.test(s)){rows=['Colour and fabric style are as shown in the product listing','Availability and delivery details confirmed before dispatch','Carefully packed for delivery'];}
+  else {rows=['Product specifications are as shown in the listing','Personalisation is available only where mentioned in the title or description','We confirm important details with you on WhatsApp before dispatch'];}
+  return '<h3>Product details</h3><ul>'+rows.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>';
+}
 function openProduct(sku){
   var p=findP(sku); if(!p)return;
   curSku=sku; qty=1; $("qVal").textContent="1";
@@ -1441,7 +1459,12 @@ function openProduct(sku){
   $("pvOff").style.display=off?"inline-block":"none"; $("pvOff").textContent=off?"Save "+off+"%":"";
   $("pvStock").textContent=p.stock<=4?("Only "+p.stock+" left in stock"):("In stock — "+p.stock+" available");
   $("pvStock").className="stock"+(p.stock<=4?" low":"");
-  $("pvDesc").textContent=p.desc+" Hand-finished and personalised to order, then confirmed with you on WhatsApp before delivery.";
+  var ptext=((p.name||'')+' '+(p.desc||'')+' '+(p.cat||'')).toLowerCase();
+  var custom=/personal|custom|photo|name|print|engrave|collage|frame|mug|bottle|jewell|nikkah|journal|pen|gift box/.test(ptext);
+  var photo=/photo|portrait|collage|frame|gift box|mug|bottle/.test(ptext);
+  $("pvDesc").textContent=p.desc+(custom?" Personalisation details are confirmed with you on WhatsApp before production.":" Product details and availability are confirmed with you before dispatch.");
+  $("pvDetails").innerHTML=productDetails(p);
+  $("pvPersonField").hidden=!custom; $("pvPhotoField").hidden=!photo;
   $("pvSizeWrap").hidden=!(p.cat==="Frames & Wall Art"||/frame|mirror/i.test(p.name));
   $("pvPerson").value=""; $("pvNote").value=""; $("pvPhoto").value="";
   $("pvWish").querySelector("span").textContent=wish[sku]?"Saved in wishlist":"Save to wishlist";
