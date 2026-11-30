@@ -8,12 +8,31 @@
 // Until then the CSP still blocks framing, plugins, and off-origin loads
 // other than images/fonts (Google Fonts + Drive thumbnails are allowlisted).
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; media-src 'self' data:",
+  'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://connect.facebook.net https://www.facebook.com; media-src 'self' data:",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
 };
+
+// Meta Pixel: installed on storefront pages only (never admin/API pages).
+const META_PIXEL_ID = '1623514419043124';
+const META_PIXEL = `<!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)
+}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','${META_PIXEL_ID}');fbq('track','PageView');
+</script>
+<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1" /></noscript>
+<!-- End Meta Pixel Code -->`;
+
+function injectMetaPixel(html, pathname = '/') {
+  if (pathname.startsWith('/admin') || html.includes(META_PIXEL_ID)) return html;
+  return html.replace(/<\/head>/i, `${META_PIXEL}\n</head>`);
+}
 
 // SECURITY (2026-11-25): re-wrap any Response (e.g. static assets from
 // env.ASSETS.fetch) with the security headers, keeping status/body intact.
@@ -286,12 +305,21 @@ export default {
           const html = await productPage.text();
           const sku = url.searchParams.get('id');
           const canonical = `https://giftwalapk.store/product.html${sku ? '?id=' + encodeURIComponent(sku) : ''}`;
-          const fixed = html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`);
+          const fixed = injectMetaPixel(html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`), url.pathname);
           const headers = new Headers(productPage.headers); headers.set('cache-control','no-store');
           return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
         }
       }
-      return withSecurityHeaders(await env.ASSETS.fetch(req));
+      const asset = await env.ASSETS.fetch(req);
+      const contentType = asset.headers.get('content-type') || '';
+      if (req.method === 'GET' && contentType.includes('text/html') && !url.pathname.startsWith('/admin')) {
+        const headers = new Headers(asset.headers);
+        headers.set('cache-control', 'no-store');
+        return withSecurityHeaders(new Response(injectMetaPixel(await asset.text(), url.pathname), {
+          status: asset.status, statusText: asset.statusText, headers
+        }));
+      }
+      return withSecurityHeaders(asset);
     }
 
     // Database check
