@@ -816,7 +816,7 @@ function renderProducts(){
       <td style="display:flex;gap:6px">
         <button class="btn sm" data-edit-product="${esc(p.id)}">Edit</button>
         <button class="btn sm" style="color:var(--warn)" onclick="toggleHideProduct('${esc(p.id)}',${!p.hidden})" title="${p.hidden ? 'Show' : 'Hide'}">${p.hidden ? IC_EYE : IC_EYE_OFF}</button>
-        <button class="btn sm" style="color:var(--bad)" onclick="deleteProduct('${esc(p.id || p.sku)}','${esc(p.name)}')" title="Delete">${IC_TRASH}</button>
+        <button class="btn sm" style="color:var(--bad)" onclick="deleteProduct('${esc(p.id || p.sku)}',&quot;${esc(p.name)}&quot;)" title="Delete">${IC_TRASH}</button>
       </td>
     </tr>`).join('') || `<tr><td colspan="10" class="empty">No products found.</td></tr>`;
   updateBulkCount();
