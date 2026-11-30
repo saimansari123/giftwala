@@ -133,6 +133,20 @@ async function load(){const r=await fetch('/api/products/'+encodeURIComponent(id
   document.addEventListener('DOMContentLoaded',wireWhatsApp); wireWhatsApp();
 })();
 </script>
+<script>
+(function(){
+  function ensureCustomizationButton(){
+    var d=document.querySelector('.details'); if(!d||d.querySelector('.gw-custom-wa')) return;
+    var b=document.createElement('button'); b.type='button'; b.className='secondary gw-custom-wa';
+    b.textContent='💬 Discuss customization on WhatsApp';
+    b.style.cssText='width:100%;margin-top:10px;background:#25D366;color:#fff;border-color:#25D366;font-weight:700;';
+    b.onclick=function(){var title=(d.querySelector('h1')||{}).textContent||'GiftWALA product';var msg='Assalam-o-Alaikum GiftWALA, mujhe customization discuss karni hai.\nProduct: '+title+'\nSKU: '+(new URLSearchParams(location.search).get('id')||'');var u='https://wa.me/923010746622?text='+encodeURIComponent(msg);window.open(u,'_blank')|| (location.href=u)};
+    var anchor=d.querySelector('#buyNow')||d.querySelector('#add')||d.querySelector('.total'); if(anchor) anchor.after(b); else d.appendChild(b);
+  }
+  new MutationObserver(ensureCustomizationButton).observe(document.documentElement,{childList:true,subtree:true});
+  document.addEventListener('DOMContentLoaded',ensureCustomizationButton); ensureCustomizationButton();
+})();
+</script>
 <style>@media(max-width:850px){.site-header{position:relative!important;overflow:visible!important}.site-header .header-actions .menu-btn{display:block!important;position:absolute!important;left:16px!important;top:50%!important;transform:translateY(-50%)!important;width:34px!important;height:34px!important;border:0!important;background:transparent!important}.site-header .header-actions .menu-btn:before,.site-header .header-actions .menu-btn:after{content:""!important;position:absolute!important;left:5px!important;width:24px!important;height:2px!important;background:#fff!important;box-shadow:0 7px 0 #fff,0 -7px 0 #fff!important}.site-header .header-actions .icon-btn:first-child{display:grid!important;position:absolute!important;right:58px!important;top:50%!important;transform:translateY(-50%)!important}.site-header .header-actions .cart-trigger{display:grid!important;position:absolute!important;right:16px!important;top:50%!important;transform:translateY(-50%)!important}}</style>
 <!-- ROUND 22 (2026-11-27): deleted — this block drew a FAKE hamburger via .site-header:before and hid the real .menu-btn (opacity:0) as an invisible click target, part of the old absolute-positioned header system. The real hamburger is now visible and styled by styles.css section G. -->
 <!-- ROUND 22 (2026-11-27): deleted — this created a second .mobile-burger button and set inline !important absolute layout on the header/actions. The single hamburger is header-sync.js .menu-btn; the dropdown is handled by fixMenu below. -->
