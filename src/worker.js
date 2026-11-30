@@ -1098,11 +1098,21 @@ export default {
       // Delete product
       if (pm && req.method === 'DELETE') {
         const key = decodeURIComponent(pm[1]);
-        const result = await env.DB.prepare(
-          `DELETE FROM products WHERE id=${productIdLookup}`
+        try {
+          const result = await env.DB.prepare(
+            `DELETE FROM products WHERE id=${productIdLookup}`
+          ).bind(key, key).run();
+          if (result.meta.changes) return json({ ok: true });
+        } catch (e) {
+          // Products referenced by historical orders cannot always be removed
+          // safely. Archive them instead so the storefront no longer shows
+          // them while preserving order history.
+        }
+        const archived = await env.DB.prepare(
+          `UPDATE products SET hidden=1 WHERE id=${productIdLookup}`
         ).bind(key, key).run();
-        if (!result.meta.changes) return json({ message: 'Product not found' }, 404);
-        return json({ ok: true });
+        if (!archived.meta.changes) return json({ message: 'Product not found' }, 404);
+        return json({ ok: true, archived: true });
       }
 
       // Toggle product hidden status
