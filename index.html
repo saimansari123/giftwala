@@ -1435,7 +1435,7 @@ function renderShop(skeleton){
 /* ---------- product ---------- */
 function productDetails(p){
   var s=((p.name||'')+' '+(p.desc||'')+' '+(p.cat||'')).toLowerCase(), rows=[];
-  if(/frame|wall art|collage|mirror/.test(s)){rows=['Frame size options: A5 Rs. 699, A4 Rs. 999, A3 Rs. 1,399','Photo/artwork is confirmed with you on WhatsApp before production','Packed securely and ready to gift'];}
+  if(/frame|wall art|collage|mirror/.test(s)){rows=[/led/.test(s)?'LED frame/lamp format as shown in the product image':'Frame size options: A5 Rs. 699, A4 Rs. 999, A3 Rs. 1,399','Photo/artwork is confirmed with you on WhatsApp before production','Packed securely and ready to gift'];}
   else if(/gift box|deal box/.test(s)){rows=['Ready-to-gift box with the items listed in the product title','Name, photo or design details are confirmed on WhatsApp before making','Gift note and personalisation can be added at checkout'];}
   else if(/mug|bottle/.test(s)){rows=['Personalised name, photo or short message printed as shown','Artwork is confirmed with you on WhatsApp before production','Suitable for gifting; final design follows the product preview'];}
   else if(/jewell|locket|bracelet|ring|pendant/.test(s)){rows=['Personalised name, initials or engraving confirmed before making','Design and spelling are checked with you on WhatsApp','Gift-ready packing included where shown'];}
@@ -1465,7 +1465,7 @@ function openProduct(sku){
   $("pvDesc").textContent=p.desc+(custom?" Personalisation details are confirmed with you on WhatsApp before production.":" Product details and availability are confirmed with you before dispatch.");
   $("pvDetails").innerHTML=productDetails(p);
   $("pvPersonField").hidden=!custom; $("pvPhotoField").hidden=!photo;
-  $("pvSizeWrap").hidden=!(p.cat==="Frames & Wall Art"||/frame|mirror/i.test(p.name));
+  $("pvSizeWrap").hidden=!((p.cat==="Frames & Wall Art"||/frame|mirror/i.test(p.name))&&!/\bled\b/i.test((p.name||'')+' '+(p.desc||'')));
   $("pvPerson").value=""; $("pvNote").value=""; $("pvPhoto").value="";
   $("pvWish").querySelector("span").textContent=wish[sku]?"Saved in wishlist":"Save to wishlist";
   go("product");
