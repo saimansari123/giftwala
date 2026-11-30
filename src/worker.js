@@ -247,7 +247,7 @@ export default {
 
     // Static files — SECURITY (2026-11-25): same security headers as the API.
     if (url.pathname === '/robots.txt' && req.method === 'GET') {
-      return new Response('User-agent: *\nAllow: /\nDisallow: /admin-panel\nDisallow: /api/\nSitemap: https://giftwalapk.store/sitemap.xml\n', {headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'public, max-age=3600'}});
+      return new Response('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin.html\nDisallow: /admin-panel\nDisallow: /admin-panel.html\nDisallow: /api/\nDisallow: /cart.html\nDisallow: /checkout.html\nDisallow: /wishlist.html\nSitemap: https://giftwalapk.store/sitemap-live.xml\n', {headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'public, max-age=3600'}});
     }
     if (url.pathname === '/merchant-feed.xml' && req.method === 'GET') {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
