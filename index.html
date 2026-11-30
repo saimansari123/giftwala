@@ -307,6 +307,7 @@ details.faq p{padding:0 20px 18px;color:var(--ink-dim);font-size:15px}
 .qty button{width:44px;height:44px;background:var(--panel);border:0;color:var(--ink);font-size:19px}
 .qty output{min-width:36px;text-align:center;font-weight:800}
 .pv-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;align-items:center}
+.pv-share{min-width:150px}
 .crumb{color:var(--ink-faint);font-size:14px;padding-top:26px}
 .crumb button{background:none;border:0;color:var(--gold);font-weight:700;padding:6px 0;min-height:36px;font-size:14px}
 
@@ -1026,6 +1027,7 @@ nav.main{flex:1 1 auto;justify-content:center;margin:0;padding:0;flex-wrap:nowra
         <button class="btn btn-gold" id="pvAdd" type="button"><svg class="icon sm" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12.2a1.8 1.8 0 0 1-1.8 1.6H8a1.8 1.8 0 0 1-1.8-1.6L5 8z"/><path d="M8.5 10.5V6.8a3.5 3.5 0 0 1 7 0v3.7"/></svg>Add to bag</button>
         <button class="btn btn-gold pv-buy" id="pvBuy" type="button"><svg class="icon sm" viewBox="0 0 24 24"><path d="M13 2.5L4.8 13.4h6L9.7 21.5l8.2-10.9h-6z"/></svg>Buy Now</button>
         <button class="btn btn-ghost" id="pvWish" type="button"><svg class="icon sm" viewBox="0 0 24 24"><path d="M12 20.5C7 16.5 3.5 13.3 3.5 9.6 3.5 7 5.4 5 7.9 5c1.6 0 3.2.9 4.1 2.3C12.9 5.9 14.5 5 16.1 5c2.5 0 4.4 2 4.4 4.6 0 3.7-3.5 6.9-8.5 10.9z"/></svg><span>Save to wishlist</span></button>
+        <button class="btn btn-ghost pv-share" id="pvShare" type="button" aria-label="Share this product"><svg class="icon sm" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.5-4.3M8.2 13.2l7.5 4.3"/></svg><span>Share product</span></button>
       </div>
       <div class="chips" style="margin-top:22px">
         <span class="chip"><svg class="icon" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>Cash on Delivery</span>
@@ -1497,6 +1499,23 @@ $("pvBuy").addEventListener("click",function(){
   buyNow(curSku,qty,$("pvPerson").value.trim(),note,photo);
 });
 $("pvWish").addEventListener("click",function(){toggleWish(curSku);$("pvWish").querySelector("span").textContent=wish[curSku]?"Saved in wishlist":"Save to wishlist"});
+function shareProduct(){
+  var p=findP(curSku); if(!p)return;
+  var url=location.origin+"/product.html?id="+encodeURIComponent(curSku);
+  var text=p.name+"\n"+rs(price(p))+"\n\n"+(p.desc||"Personalised gift from GiftWALA.")+"\n\nView product: "+url;
+  var data={title:p.name,text:text,url:url};
+  var imgSrc=$("pvImg").currentSrc||$("pvImg").src;
+  var shareWithImage=function(){
+    if(!navigator.share){location.href="https://wa.me/?text="+encodeURIComponent(text);return;}
+    fetch(imgSrc).then(function(r){return r.blob()}).then(function(blob){
+      var ext=(blob.type||"image/jpeg").split("/")[1]||"jpeg",file=new File([blob],"giftwala-product."+ext,{type:blob.type||"image/jpeg"});
+      if(navigator.canShare&&navigator.canShare({files:[file]}))data.files=[file];
+      return navigator.share(data);
+    }).catch(function(){return navigator.share(data)}).catch(function(){});
+  };
+  shareWithImage();
+}
+$("pvShare").addEventListener("click",shareProduct);
 
 /* ---------- product breadcrumb + photo viewer ---------- */
 $("crumbAll").addEventListener("click",function(){activeCat="All";go("shop")});
