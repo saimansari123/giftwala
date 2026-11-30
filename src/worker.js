@@ -249,6 +249,19 @@ export default {
     if (url.pathname === '/robots.txt' && req.method === 'GET') {
       return new Response('User-agent: *\nAllow: /\nDisallow: /admin-panel\nDisallow: /api/\nSitemap: https://giftwalapk.store/sitemap.xml\n', {headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'public, max-age=3600'}});
     }
+    if (url.pathname === '/merchant-feed.xml' && req.method === 'GET') {
+      const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      const clean = v => String(v ?? '').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+      const r = await env.DB.prepare("SELECT sku,name,category,price,sale_price,stock,description,image_url,card_image_url FROM products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL ORDER BY created_at DESC").all();
+      const items = (r.results || []).map(p => {
+        const price = Number(p.sale_price || p.price || 0);
+        const rawImage = String(p.card_image_url || p.image_url || '');
+        const image = rawImage.startsWith('http') ? rawImage : (!rawImage.startsWith('data:') && rawImage ? `https://giftwalapk.store${rawImage}` : `https://giftwalapk.store/assets/products/${p.sku}.png`);
+        return `<item><g:id>${esc(p.sku)}</g:id><g:title>${esc(clean(p.name))}</g:title><g:description>${esc(clean(p.description || p.name))}</g:description><g:link>https://giftwalapk.store/product.html?id=${encodeURIComponent(p.sku)}</g:link><g:image_link>${esc(image)}</g:image_link><g:availability>${Number(p.stock || 0) > 0 ? 'in_stock' : 'out_of_stock'}</g:availability><g:condition>new</g:condition><g:price>${price.toFixed(2)} PKR</g:price><g:brand>GiftWALA</g:brand><g:product_type>${esc(clean(p.category || 'Gifts'))}</g:product_type></item>`;
+      }).join('');
+      const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>GiftWALA Products</title><link>https://giftwalapk.store/</link><description>Personalised gifts in Pakistan</description>${items}</channel></rss>`;
+      return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'public, max-age=900',...SECURITY_HEADERS}});
+    }
     if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && req.method === 'GET') {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
       const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html'];
