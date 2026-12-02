@@ -910,6 +910,15 @@ function toggleHideProduct(id, hide){
     })
     .catch(e => toast('Error: ' + e.message, true));
 }
+function parseSizeList(value){
+  if (Array.isArray(value)) return value.map(v => String(v && v.label != null ? v.label : v).trim()).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
+  if (typeof value !== 'string') return [];
+  const text = value.trim();
+  if (!text) return [];
+  try { const parsed = JSON.parse(text); if (Array.isArray(parsed)) return parseSizeList(parsed); } catch (_) {}
+  return text.split(',').map(v => v.trim()).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
+}
+
 async function openProductModal(id){
   let p = id ? state.products.find(x => x.id === id) : null;
   if (p && (!Array.isArray(p.images) || !p.images.length)) {
@@ -928,7 +937,10 @@ async function openProductModal(id){
     f.name.value = p.name; f.sku.value = p.sku; f.category.value = p.category;
     f.featured.value = p.featured ? '1' : '0'; f.price.value = p.price;
     f.salePrice.value = p.salePrice && p.salePrice < p.price ? p.salePrice : '';
-    f.stock.value = p.stock; f.sizes.value = (p.sizes || []).join(', '); f.description.value = p.description || '';
+    const sizesField = f.elements.namedItem('sizes');
+    f.stock.value = p.stock;
+    if (sizesField) sizesField.value = parseSizeList(p.sizes).join(', ');
+    f.description.value = p.description || '';
   }
   renderProductImages();
   renderProductCardImage();
@@ -968,10 +980,11 @@ async function saveProduct(e){
   const f = $('productForm'), btn = $('productSave');
   const price = Number(f.price.value), salePrice = f.salePrice.value ? Number(f.salePrice.value) : price;
   if (salePrice > price) { $('productErr').textContent = 'Sale price cannot be higher than the price.'; return; }
+  const sizesField = f.elements.namedItem('sizes');
   const body = {
     name: f.name.value.trim(), sku: f.sku.value.trim(), category: f.category.value,
     price, salePrice, stock: Number(f.stock.value), featured: f.featured.value === '1',
-    sizes: f.sizes.value.split(',').map(s => s.trim()).filter(Boolean),
+    sizes: parseSizeList(sizesField ? sizesField.value : ''),
     description: f.description.value.trim(),
     ...(state.productImagesDirty || !state.editingProduct ? {images: state.productImages, imageUrl: state.productImages[0] || ''} : {}),
     cardImage: state.productCardImage || '',
@@ -1010,7 +1023,8 @@ function openCategoryModal(name){
   $('cmTitle').textContent = name ? 'Edit category' : 'New category';
   f.name.value = name || '';
   f.description.value = name ? (state.categoryDescriptions[name] || '') : '';
-  f.sizes.value = name ? (state.categorySizes[name] || []).join(', ') : '';
+  const sizesField = f.elements.namedItem('sizes');
+  if (sizesField) sizesField.value = parseSizeList(name ? state.categorySizes[name] : []).join(', ');
   state.categoryImage = name ? (state.categoryImages[name] || '') : '';
   renderCategoryImage();
   $('categoryErr').textContent = '';
@@ -1025,7 +1039,8 @@ async function saveCategory(e){
   e.preventDefault();
   const f = $('categoryForm'), btn = $('categorySave');
   const name = f.name.value.trim(), description = f.description.value.trim();
-  const sizes = f.sizes.value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 20);
+  const sizesField = f.elements.namedItem('sizes');
+  const sizes = parseSizeList(sizesField ? sizesField.value : '').slice(0, 20);
   if (!name) return;
   btn.disabled = true; $('categoryErr').textContent = '';
   try {
