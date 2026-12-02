@@ -278,7 +278,7 @@ async function load(){const r=await fetch('/api/products/'+encodeURIComponent(id
     var d = document.querySelector('.details');
     if (!prod || !d || d.querySelector('.gw-size-section') || d.querySelector('.frame-size-section')) return;
     if (isFrameProduct(prod)) return;
-    var sizes = Array.isArray(prod.sizes) ? prod.sizes.map(function (s) { return typeof s === 'string' ? s : (s && s.label ? s.label : String(s)); }) : [];
+    var rawSizes = Array.isArray(prod.sizes) ? prod.sizes : (typeof prod.sizes === 'string' ? (function () { try { var parsed = JSON.parse(prod.sizes); return Array.isArray(parsed) ? parsed : prod.sizes.split(','); } catch (e) { return prod.sizes.split(','); } })() : []); var sizes = rawSizes.map(function (s) { return typeof s === 'string' ? s.trim() : (s && s.label ? String(s.label).trim() : String(s).trim()); }).filter(Boolean).filter(function (s, i, a) { return a.indexOf(s) === i; });
     if (!sizes.length) return;
     if (!window.giftwalaSelectedSize) window.giftwalaSelectedSize = sizes[0];
     var box = document.createElement('div');

@@ -521,9 +521,8 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
       <label>Price (Rs.)<input class="input" name="price" type="number" min="0" step="1" required></label>
       <label>Sale price (Rs.)<input class="input" name="salePrice" type="number" min="0" step="1"><span class="hint">Leave empty for no discount</span></label>
       <label>Stock<input class="input" name="stock" type="number" min="0" step="1" required></label>
-      <label>Sizes<input class="input" name="sizes" placeholder="S, M, L, XL"><span class="hint">Separate with commas. Leave empty if none.</span></label>
+      <label>Available sizes / options<input class="input" name="sizes" placeholder="S, M, L, XL"><span class="hint">Enter comma-separated options, e.g. S, M, L, XL. Leave empty to hide the selector.</span></label>
       <label class="full">Description<textarea class="input" name="description"></textarea></label>
-      <label class="full">Category sizes / options<input class="input" name="sizes" placeholder="A5 - Rs. 699, A4 - Rs. 999, A3 - Rs. 1,399"><span class="hint">For Frames &amp; Wall Art, enter comma-separated options. Leave empty if this category has no size options.</span></label>
       <label class="full">Product Card Image<input class="input" type="file" id="pCardImage" accept="image/png,image/jpeg,image/webp">
         <span class="hint">This image shows on product cards. Recommended 300 × 300 px. PNG, JPG or WEBP, up to 7MB.</span>
         <div class="imgs" id="pCardImgList"></div></label>
