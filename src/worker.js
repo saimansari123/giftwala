@@ -358,6 +358,49 @@ export default {
           return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
         }
       }
+      // Category page SEO (all-shop.html?category=...) — dynamic titles, meta,
+      // Open Graph tags, canonical URL and CollectionPage/BreadcrumbList schema.
+      if (url.pathname === '/all-shop.html' && req.method === 'GET') {
+        const category = url.searchParams.get('category');
+        if (category) {
+          try {
+            const html = await env.ASSETS.fetch(req).then(r => r.ok ? r.text() : null);
+            if (html) {
+              const catRow = await env.DB.prepare("SELECT name FROM categories WHERE name = ? LIMIT 1").bind(category).first();
+              const catName = catRow?.name || category;
+              const title = `${catName} | Personalised Gifts in Pakistan | GiftWALA`;
+              const desc = `Shop personalised ${catName.toLowerCase()} gifts online in Pakistan from GiftWALA. Customised gift boxes and accessories with cash on delivery nationwide.`;
+              const catUrl = `https://giftwalapk.store/all-shop.html?category=${encodeURIComponent(category)}`;
+              const breadcrumb = JSON.stringify({
+                "@context": "https://schema.org/",
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                  {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://giftwalapk.store/"},
+                  {"@type": "ListItem", "position": 2, "name": catName, "item": catUrl}
+                ]
+              });
+              const collectionSchema = JSON.stringify({
+                "@context": "https://schema.org/",
+                "@type": "CollectionPage",
+                "name": title,
+                "url": catUrl,
+                "description": desc,
+                "isPartOf": {"@type": "WebSite", "name": "GiftWALA", "url": "https://giftwalapk.store/"},
+                "publisher": {"@type": "Organization", "name": "GiftWALA", "url": "https://giftwalapk.store/", "sameAs": ["https://instagram.com/gift_walaofficial"]}
+              });
+              let fixed = html
+                .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+                .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}">`)
+                .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`)
+                .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`)
+                .replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${catUrl}">`)
+                .replace('</head>', `<script type="application/ld+json">${breadcrumb}</script><script type="application/ld+json">${collectionSchema}</script></head>`);
+              const headers = new Headers((await env.ASSETS.fetch(req)).headers); headers.set('cache-control','no-store');
+              return withSecurityHeaders(new Response(fixed, {status: 200, headers}));
+            }
+          } catch (e) {}
+        }
+      }
       const asset = await env.ASSETS.fetch(req);
       const contentType = asset.headers.get('content-type') || '';
       if (req.method === 'GET' && contentType.includes('text/html') && !url.pathname.startsWith('/admin')) {
