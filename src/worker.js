@@ -8,6 +8,9 @@
 // Until then the CSP still blocks framing, plugins, and off-origin loads
 // other than images/fonts (Google Fonts + Drive thumbnails are allowlisted).
 const SECURITY_HEADERS = {
+  // Ask browsers to discard any cached HTTP/3 alternative route. This avoids
+  // recurring ERR_QUIC_PROTOCOL_ERROR when an ISP/edge QUIC path is unstable.
+  'Alt-Svc': 'clear',
   'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://connect.facebook.net https://www.facebook.com; media-src 'self' data:",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
