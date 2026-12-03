@@ -31,10 +31,13 @@ fbq('init','${META_PIXEL_ID}');fbq('track','PageView');
 </script>
 <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1" /></noscript>
 <!-- End Meta Pixel Code -->`;
+const META_EVENTS = `<script id="giftwala-meta-events">(function(){if(!window.fbq)return;var sent={};function t(n,p){try{window.fbq('track',n,p||{})}catch(e){}}function total(){try{return JSON.parse(localStorage.getItem('giftwala_checkout_cart')||'[]').reduce(function(s,x){return s+Number(x.salePrice||x.price||0)*Number(x.qty||1)},0)}catch(e){return 0}}document.addEventListener('DOMContentLoaded',function(){var path=location.pathname;if(path==='/product.html'&&!sent.view){sent.view=1;t('ViewContent',{content_ids:[new URLSearchParams(location.search).get('id')||'product'],content_type:'product',currency:'PKR'})}if(path==='/checkout.html'&&!sent.checkout){sent.checkout=1;t('InitiateCheckout',{value:total(),currency:'PKR'})}});document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#add,[data-add-to-cart],.mobile-add-cart');if(b&&!b.dataset.metaTracked){b.dataset.metaTracked='1';t('AddToCart',{content_type:'product',currency:'PKR'})}});var seen=false;new MutationObserver(function(){if(seen)return;if(document.querySelector('.order-success-modal,[id="coSuccess"]:not([hidden])')){seen=true;t('Purchase',{value:total(),currency:'PKR'})}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style']})})();</script>`;
 
 function injectMetaPixel(html, pathname = '/') {
-  if (pathname.startsWith('/admin') || html.includes(META_PIXEL_ID)) return html;
-  return html.replace(/<\/head>/i, `${META_PIXEL}\n</head>`);
+  if (pathname.startsWith('/admin')) return html;
+  if (html.includes('id="giftwala-meta-events"')) return html;
+  const pixel = html.includes(META_PIXEL_ID) ? '' : META_PIXEL;
+  return html.replace(/<\/head>/i, `${pixel}\n${META_EVENTS}\n</head>`);
 }
 
 // Keep social previews and crawl directives consistent on every storefront page.

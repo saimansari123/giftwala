@@ -1557,6 +1557,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!$("pvLight
 function addToCart(sku,q,person,note,photo){
   var p=findP(sku);
   cart.push({sku:sku,name:p.name,img:p.img,price:price(p),qty:q,person:person||"",note:note||"",photo:photo||""});
+  if(window.fbq)fbq('track','AddToCart',{content_ids:[sku],content_name:p.name,content_type:'product',value:Number(price(p))*Number(q||1),currency:'PKR'});
   syncCounts(); renderCart();
 }
 function renderCart(){
@@ -1690,6 +1691,7 @@ $("coForm").addEventListener("submit",async function(e){
     var result=await response.json();
     if(!response.ok) throw new Error(result.message||'Order could not be saved');
     lastOrderId=result._id;
+    if(window.fbq)fbq('track','Purchase',{value:Number(result.total||t.total||0),currency:'PKR',content_type:'product'});
     var fromCart=!buyNowItem;
     $("coSuccessTxt").textContent="Thank you, "+name.value.trim()+". Your total is "+rs(result.total||t.total)+" — "+CO_PAY_LABEL[coPayMethod()]+(t.disc?" (includes your 15% prepaid discount of "+rs(t.disc)+")":"")+", delivery included.";
     $("coOid").textContent=lastOrderId;
