@@ -19,7 +19,7 @@ const SECURITY_HEADERS = {
 };
 
 // Meta Pixel: installed on storefront pages only (never admin/API pages).
-const META_PIXEL_ID = '1623514419043124';
+const META_PIXEL_ID = '1753123119544837';
 const META_PIXEL = `<!-- Meta Pixel Code -->
 <script>
 !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
