@@ -34,6 +34,37 @@ function injectMetaPixel(html, pathname = '/') {
   return html.replace(/<\/head>/i, `${META_PIXEL}\n</head>`);
 }
 
+// Keep social previews and crawl directives consistent on every storefront page.
+function injectSeoMeta(html, pathname = '/') {
+  if (pathname.startsWith('/admin') || pathname.endsWith('.xml') || pathname.endsWith('.txt')) return html;
+  const page = pathname.split('/').pop() || 'index.html';
+  const titles = {
+    '/': 'Personalised Gifts in Pakistan | Gift Boxes & Custom Gifts — GiftWALA',
+    '/index.html': 'Personalised Gifts in Pakistan | Gift Boxes & Custom Gifts — GiftWALA',
+    '/about.html': 'About GiftWALA | Personalised Gifts in Pakistan',
+    '/categories.html': 'Gift Categories | Personalised Gifts in Pakistan — GiftWALA',
+    '/contact.html': 'Contact GiftWALA | Personalised Gifts in Pakistan',
+    '/delivery-returns.html': 'Delivery & Returns | GiftWALA Pakistan',
+    '/how-it-works.html': 'How GiftWALA Works | Personalised Gifts in Pakistan',
+    '/reviews.html': 'GiftWALA Reviews | Customer Reviews in Pakistan',
+    '/faq.html': 'GiftWALA FAQs | Delivery, Orders & Personalised Gifts',
+    '/terms.html': 'Terms & Conditions | GiftWALA',
+    '/privacy.html': 'Privacy Policy | GiftWALA'
+  };
+  const title = titles[pathname] || titles[`/${page}`];
+  const utility = ['/cart.html', '/checkout.html', '/wishlist.html', '/order-status.html'].includes(pathname);
+  let out = html;
+  if (title) out = out.replace(/<title>[^<]*<\/title>/i, `<title>${title}</title>`);
+  if (utility && !/<meta[^>]+name=["']robots["']/i.test(out)) {
+    out = out.replace(/<meta[^>]+name=["']description["'][^>]*>/i, '$&<meta name="robots" content="noindex,follow">');
+  }
+  const canonical = `https://giftwalapk.store${pathname === '/index.html' ? '/' : pathname}`;
+  if (!/<link[^>]+rel=["']canonical["']/i.test(out)) out = out.replace(/<\/head>/i, `<link rel="canonical" href="${canonical}">\n</head>`);
+  if (!/<meta[^>]+property=["']og:title["']/i.test(out)) out = out.replace(/<\/head>/i, `<meta property="og:type" content="website"><meta property="og:site_name" content="GiftWALA"><meta property="og:title" content="${title || 'GiftWALA — Personalised Gifts in Pakistan'}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="https://giftwalapk.store/assets/brand/giftwala-logo-original.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title || 'GiftWALA — Personalised Gifts in Pakistan'}"><meta name="twitter:image" content="https://giftwalapk.store/assets/brand/giftwala-logo-original.png">\n</head>`);
+  if (title && !out.includes('id="giftwala-site-schema"')) out = out.replace(/<\/head>/i, `<script type="application/ld+json" id="giftwala-site-schema">${JSON.stringify({"@context":"https://schema.org","@type":"Organization","name":"GiftWALA","url":"https://giftwalapk.store/","logo":"https://giftwalapk.store/assets/brand/giftwala-logo-original.png","sameAs":["https://www.instagram.com/gift_walaofficial"]})}</script>\n</head>`);
+  return out;
+}
+
 // SECURITY (2026-11-25): re-wrap any Response (e.g. static assets from
 // env.ASSETS.fetch) with the security headers, keeping status/body intact.
 function withSecurityHeaders(res) {
@@ -353,7 +384,7 @@ export default {
             } catch (e) {}
           }
 
-          const fixed = injectMetaPixel(html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`), url.pathname);
+          const fixed = injectMetaPixel(injectSeoMeta(html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`), url.pathname), url.pathname);
           const headers = new Headers(productPage.headers); headers.set('cache-control','no-store');
           return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
         }
@@ -406,7 +437,7 @@ export default {
       if (req.method === 'GET' && contentType.includes('text/html') && !url.pathname.startsWith('/admin')) {
         const headers = new Headers(asset.headers);
         headers.set('cache-control', 'no-store');
-        return withSecurityHeaders(new Response(injectMetaPixel(await asset.text(), url.pathname), {
+        return withSecurityHeaders(new Response(injectMetaPixel(injectSeoMeta(await asset.text(), url.pathname), url.pathname), {
           status: asset.status, statusText: asset.statusText, headers
         }));
       }
