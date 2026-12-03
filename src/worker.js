@@ -302,9 +302,57 @@ export default {
       if (url.pathname === '/product.html' && req.method === 'GET') {
         const productPage = await env.ASSETS.fetch(req);
         if (productPage.ok) {
-          const html = await productPage.text();
+          let html = await productPage.text();
           const sku = url.searchParams.get('id');
           const canonical = `https://giftwalapk.store/product.html${sku ? '?id=' + encodeURIComponent(sku) : ''}`;
+          
+          if (sku) {
+            try {
+              const pRow = await env.DB.prepare("SELECT name, description, price, sale_price, stock, category, image_url, card_image_url FROM products WHERE sku = ? OR id = ? LIMIT 1").bind(sku, sku).first();
+              if (pRow) {
+                const title = `${pRow.name} — Personalised Gift in Pakistan | GiftWALA`;
+                const rawDesc = pRow.description ? pRow.description.replace(/<[^>]*>/g, ' ').substring(0, 150) + '...' : `Buy ${pRow.name} online in Pakistan from GiftWALA. Customised gifts with cash on delivery nationwide.`;
+                const desc = rawDesc.replace(/"/g, '&quot;');
+                const price = Number(pRow.sale_price || pRow.price || 0);
+                const rawImg = String(pRow.card_image_url || pRow.image_url || '');
+                const img = rawImg.startsWith('http') ? rawImg : (rawImg.startsWith('data:') ? `https://giftwalapk.store/api/product-images/${sku}/card` : (rawImg ? `https://giftwalapk.store${rawImg}` : `https://giftwalapk.store/api/product-images/${sku}/card`));
+                
+                // Replace title and meta description dynamically for Google / social bots
+                html = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+                           .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}">`)
+                           .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`)
+                           .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`)
+                           .replace(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${img}">`);
+
+                // Inject Product JSON-LD schema for rich snippets in Google (stars, price, availability)
+                const schemaJson = JSON.stringify({
+                  "@context": "https://schema.org/",
+                  "@type": "Product",
+                  "name": pRow.name,
+                  "image": [img],
+                  "description": rawDesc,
+                  "sku": sku,
+                  "brand": {
+                    "@type": "Brand",
+                    "name": "GiftWALA"
+                  },
+                  "offers": {
+                    "@type": "Offer",
+                    "url": canonical,
+                    "priceCurrency": "PKR",
+                    "price": price.toFixed(2),
+                    "availability": Number(pRow.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+                    "seller": {
+                      "@type": "Organization",
+                      "name": "GiftWALA"
+                    }
+                  }
+                });
+                html = html.replace('</head>', `<script type="application/ld+json">${schemaJson}</script></head>`);
+              }
+            } catch (e) {}
+          }
+
           const fixed = injectMetaPixel(html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`), url.pathname);
           const headers = new Headers(productPage.headers); headers.set('cache-control','no-store');
           return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
