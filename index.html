@@ -1591,11 +1591,7 @@ $("waBtn").addEventListener("click",function(){
   var sub=cart.reduce(function(s,i){return s+i.price*i.qty},0), del=300;
   var lines=cart.map(function(it){return "• "+it.name+" × "+it.qty+" — "+rs(it.price*it.qty)+(it.person?"\n   Name: "+it.person:"")+(it.note?"\n   Note: "+it.note:"")+(it.photo?"\n   Photo: "+it.photo:"")}).join("\n");
   var msg="Hello GiftWALA, I would like to order:\n\n"+lines+"\n\nSubtotal: "+rs(sub)+"\nDelivery: "+rs(del)+"\nTotal: "+rs(sub+del);
-  openModal("Your WhatsApp order","<p>On the live site this button opens WhatsApp with your order already written. Here is exactly what it sends:</p><div class='form-card' style='max-width:none;margin-top:14px'><pre style='white-space:pre-wrap;font-family:inherit;font-size:14.5px;color:var(--ink-dim)'>"+esc(msg)+"</pre></div><button class='btn btn-gold' id='copyOrder' type='button' style='margin-top:16px'>Copy order details</button>");
-  $("copyOrder").addEventListener("click",function(){
-    if(navigator.clipboard)navigator.clipboard.writeText(msg);
-    toast("Order details copied");
-  });
+  window.location.href="https://wa.me/923010746622?text="+encodeURIComponent(msg);
 });
 
 /* ---------- checkout ---------- */
@@ -1783,10 +1779,10 @@ function reveal(){document.querySelectorAll(".rv:not(.in)").forEach(function(el)
 setTimeout(function(){document.querySelectorAll(".rv").forEach(function(el){el.classList.add("in")})},1400);
 
 /* --- Pro upgrade interactions --- */
-function waHelp(){openModal("Order on WhatsApp","<p>On the live site this button opens WhatsApp with your order already written. In this preview, add items to your bag and tap <b>Order on WhatsApp</b> to see the exact order message.</p><p style='margin-top:10px'>Your bag is empty — add a gift first, then order in one tap.</p>")}
-var wf=$("waFloat"); if(wf) wf.addEventListener("click",function(){if(cart.length){openDrawer()}else{waHelp()}});
-var sw=$("stickyWa"); if(sw) sw.addEventListener("click",function(){if(cart.length){openDrawer()}else{waHelp()}});
-var cw=$("ctaWa"); if(cw) cw.addEventListener("click",function(){if(cart.length){openDrawer()}else{go("shop");toast("Add a gift to your bag first")}});
+function waHelp(){window.location.href="https://wa.me/923010746622?text="+encodeURIComponent("Assalam-o-Alaikum GiftWALA, mujhe aapke gifts ke baare mein maloomat chahiye.")}
+var wf=$("waFloat"); if(wf) wf.addEventListener("click",waHelp);
+var sw=$("stickyWa"); if(sw) sw.addEventListener("click",waHelp);
+var cw=$("ctaWa"); if(cw) cw.addEventListener("click",waHelp);
 var fb=$("finderBtn"); if(fb) fb.addEventListener("click",function(){
   var b=$("fBudget").value, occ=$("fOcc").value;
   activeCat="All"; go("shop");
