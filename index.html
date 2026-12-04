@@ -1461,6 +1461,10 @@ function productDetails(p){
 }
 function openProduct(sku){
   var p=findP(sku); if(!p)return;
+  if(window.fbq&&window.__gwViewContentSku!==sku){
+    window.__gwViewContentSku=sku;
+    window.fbq('track','ViewContent',{content_ids:[p.sku||sku],content_name:p.name,content_type:'product',value:Number(price(p)||0),currency:'PKR'});
+  }
   curSku=sku; qty=1; $("qVal").textContent="1";
   $("pvImg").src=p.img; $("pvImg").alt=p.name;
   $("pvThumbImg").src=p.img; $("pvThumbImg").alt=p.name;
@@ -1626,6 +1630,13 @@ function renderCheckout(){
   $("coMain").style.display=empty?"none":"";
   $("coSuccess").hidden=true;
   if(empty) return;
+  if(window.fbq){
+    var checkoutKey=lines.map(function(i){return (i.sku||i.id||'')+':'+Number(i.qty||1)+':'+Number(i.price||0)}).join('|');
+    if(window.__gwInitiateCheckoutKey!==checkoutKey){
+      window.__gwInitiateCheckoutKey=checkoutKey;
+      window.fbq('track','InitiateCheckout',{content_ids:lines.map(function(i){return i.sku||i.id||''}).filter(Boolean),content_type:'product',value:Number(t.sub||0),currency:'PKR'});
+    }
+  }
   $("coItems").innerHTML=lines.map(function(it){
     return '<div class="co-item"><img loading="lazy" decoding="async" src="'+it.img+'" alt=""><div><b>'+esc(it.name)+'</b>'
     +(it.person?'<small>Name: '+esc(it.person)+'</small>':'')
