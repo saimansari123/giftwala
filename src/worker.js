@@ -325,7 +325,7 @@ export default {
     }
     if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && req.method === 'GET') {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
-      const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html', 'gift-guides.html', 'gifts-for-him.html', 'gifts-for-her.html', 'personalised-gifts-pakistan.html'];
+      const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html', 'gift-guides.html', 'gifts-for-him.html', 'gifts-for-her.html', 'personalised-gifts-pakistan.html', 'birthday-gifts-pakistan.html', 'anniversary-gifts-pakistan.html', 'nikkah-gifts-pakistan.html'];
       const [products, categories] = await Promise.all([
         env.DB.prepare("SELECT sku FROM products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL ORDER BY created_at DESC").all(),
         env.DB.prepare("SELECT name FROM categories UNION SELECT DISTINCT category AS name FROM products WHERE COALESCE(hidden,0)=0 ORDER BY name").all()
