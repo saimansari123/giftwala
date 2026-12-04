@@ -20,6 +20,7 @@ const SECURITY_HEADERS = {
 
 // Meta Pixel: installed on storefront pages only (never admin/API pages).
 const META_PIXEL_ID = '1753123119544837';
+const seoSlug = value => String(value || '').toLowerCase().trim().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const META_PIXEL = `<!-- Meta Pixel Code -->
 <script>
 !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
@@ -324,13 +325,13 @@ export default {
     }
     if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && req.method === 'GET') {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
-      const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html'];
+      const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html', 'gift-guides.html', 'gifts-for-him.html', 'gifts-for-her.html', 'personalised-gifts-pakistan.html'];
       const [products, categories] = await Promise.all([
         env.DB.prepare("SELECT sku FROM products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL ORDER BY created_at DESC").all(),
         env.DB.prepare("SELECT name FROM categories UNION SELECT DISTINCT category AS name FROM products WHERE COALESCE(hidden,0)=0 ORDER BY name").all()
       ]);
       const urls = staticUrls.map(p => `https://giftwalapk.store/${p}`);
-      for (const c of (categories.results || [])) if (c.name) urls.push(`https://giftwalapk.store/all-shop.html?category=${encodeURIComponent(c.name)}`);
+      for (const c of (categories.results || [])) if (c.name) urls.push(`https://giftwalapk.store/category/${seoSlug(c.name)}`);
       for (const p of (products.results || [])) if (p.sku) urls.push(`https://giftwalapk.store/product.html?id=${encodeURIComponent(p.sku)}`);
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
       return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
@@ -359,6 +360,7 @@ export default {
                            .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}">`)
                            .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`)
                            .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`)
+                           .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${canonical}">`)
                            .replace(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${img}">`);
 
                 // Inject Product JSON-LD schema for rich snippets in Google (stars, price, availability)
@@ -369,6 +371,7 @@ export default {
                   "image": [img],
                   "description": rawDesc,
                   "sku": sku,
+                  "mainEntityOfPage": canonical,
                   "brand": {
                     "@type": "Brand",
                     "name": "GiftWALA"
@@ -378,6 +381,7 @@ export default {
                     "url": canonical,
                     "priceCurrency": "PKR",
                     "price": price.toFixed(2),
+                    "itemCondition": "https://schema.org/NewCondition",
                     "availability": Number(pRow.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
                     "seller": {
                       "@type": "Organization",
@@ -395,19 +399,27 @@ export default {
           return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
         }
       }
-      // Category page SEO (all-shop.html?category=...) — dynamic titles, meta,
+      // Category page SEO — supports both legacy query URLs and clean crawlable
+      // URLs such as /category/gift-boxes.
       // Open Graph tags, canonical URL and CollectionPage/BreadcrumbList schema.
-      if (url.pathname === '/all-shop.html' && req.method === 'GET') {
-        const category = url.searchParams.get('category');
+      if ((url.pathname === '/all-shop.html' || url.pathname.startsWith('/category/')) && req.method === 'GET') {
+        const categorySlug = url.pathname.startsWith('/category/') ? url.pathname.slice('/category/'.length).replace(/\/$/, '') : '';
+        let category = url.searchParams.get('category');
+        if (!category && categorySlug) {
+          const categoryRows = await env.DB.prepare('SELECT name FROM categories UNION SELECT DISTINCT category AS name FROM products WHERE COALESCE(hidden,0)=0').all();
+          category = (categoryRows.results || []).find(row => seoSlug(row.name) === categorySlug)?.name || categorySlug.replace(/-/g, ' ');
+        }
         if (category) {
           try {
-            const html = await env.ASSETS.fetch(req).then(r => r.ok ? r.text() : null);
+            const assetUrl = new URL('/all-shop.html', url);
+            assetUrl.searchParams.set('category', category);
+            const html = await env.ASSETS.fetch(new Request(assetUrl.toString(), req)).then(r => r.ok ? r.text() : null);
             if (html) {
               const catRow = await env.DB.prepare("SELECT name FROM categories WHERE name = ? LIMIT 1").bind(category).first();
               const catName = catRow?.name || category;
               const title = `${catName} | Personalised Gifts in Pakistan | GiftWALA`;
               const desc = `Shop personalised ${catName.toLowerCase()} gifts online in Pakistan from GiftWALA. Customised gift boxes and accessories with cash on delivery nationwide.`;
-              const catUrl = `https://giftwalapk.store/all-shop.html?category=${encodeURIComponent(category)}`;
+              const catUrl = `https://giftwalapk.store/category/${seoSlug(catName)}`;
               const breadcrumb = JSON.stringify({
                 "@context": "https://schema.org/",
                 "@type": "BreadcrumbList",
@@ -432,7 +444,7 @@ export default {
                 .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`)
                 .replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${catUrl}">`)
                 .replace('</head>', `<script type="application/ld+json">${breadcrumb}</script><script type="application/ld+json">${collectionSchema}</script></head>`);
-              const headers = new Headers((await env.ASSETS.fetch(req)).headers); headers.set('cache-control','no-store');
+              const headers = new Headers((await env.ASSETS.fetch(new Request(assetUrl.toString(), req))).headers); headers.set('cache-control','no-store');
               return withSecurityHeaders(new Response(fixed, {status: 200, headers}));
             }
           } catch (e) {}
@@ -446,6 +458,11 @@ export default {
         return withSecurityHeaders(new Response(injectMetaPixel(injectSeoMeta(await asset.text(), url.pathname), url.pathname), {
           status: asset.status, statusText: asset.statusText, headers
         }));
+      }
+      if (req.method === 'GET' && url.pathname.startsWith('/assets/')) {
+        const headers = new Headers(asset.headers);
+        headers.set('cache-control', 'public, max-age=604800, stale-while-revalidate=86400');
+        return withSecurityHeaders(new Response(asset.body, {status: asset.status, statusText: asset.statusText, headers}));
       }
       return withSecurityHeaders(asset);
     }

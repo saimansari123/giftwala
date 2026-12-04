@@ -178,7 +178,7 @@
         const stockNote = inStock ? '' : ' <span class="out-of-stock">Out of stock</span>';
         return '<article class="product-card" data-product-id="' + esc(sku) + '" data-sku="' + esc(sku) + '" onclick="location.href=\'/product.html?id=' + encodeURIComponent(sku) + '\'">' +
           '<div class="product-image">' +
-          '<img loading="lazy" decoding="async" src="' + esc(imageUrl) + '" alt="' + esc(p.name) + '" onerror="this.onerror=null;this.src=\'' + esc(mainImg) + '\'">' +
+          '<img loading="lazy" decoding="async" width="640" height="640" src="' + esc(imageUrl) + '" alt="' + esc(p.name) + '" onerror="this.onerror=null;this.src=\'' + esc(mainImg) + '\'">' +
           '</div>' +
           '<div class="product-info">' +
             '<h3>' + esc(p.name) + '</h3>' +
