@@ -428,7 +428,7 @@ footer.site p{color:var(--ink-faint);font-size:14px;max-width:36ch}
 .news input{flex:1;background:var(--panel);border:1px solid var(--line-soft);border-radius:99px;color:var(--ink);padding:11px 16px;min-height:46px;min-width:0}
 .news button{border-radius:99px;padding:11px 18px;min-height:46px}
 
-.rv{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
+.rv{opacity:0;transform:translateY(42px) scale(.97);transition:opacity .7s ease,transform .7s cubic-bezier(.22,.8,.25,1)}
 .rv.in{opacity:1;transform:none}
 .hero .rv{opacity:1;transform:none}
 .product-reveal:nth-child(2){transition-delay:.06s}.product-reveal:nth-child(3){transition-delay:.12s}.product-reveal:nth-child(4){transition-delay:.18s}.product-reveal:nth-child(5){transition-delay:.24s}.product-reveal:nth-child(6){transition-delay:.3s}.product-reveal:nth-child(7){transition-delay:.36s}.product-reveal:nth-child(8){transition-delay:.42s}
@@ -1794,7 +1794,6 @@ function renderAdmin(){
 })();
 var io=("IntersectionObserver" in window)?new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add("in");io.unobserve(en.target)}})},{threshold:.08}):null;
 function reveal(){document.querySelectorAll(".rv:not(.in)").forEach(function(el){if(io)io.observe(el);else el.classList.add("in")})}
-setTimeout(function(){document.querySelectorAll(".rv").forEach(function(el){el.classList.add("in")})},1400);
 
 /* --- Pro upgrade interactions --- */
 function waHelp(){window.location.href="https://wa.me/923010746622?text="+encodeURIComponent("Assalam-o-Alaikum GiftWALA, mujhe aapke gifts ke baare mein maloomat chahiye.")}
