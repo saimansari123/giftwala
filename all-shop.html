@@ -126,6 +126,7 @@
     /* Real category card images (assets/category_cards_148x125/), same files
        the homepage category tiles use. Shown in the category header when a
        category is open. */
+    const CATEGORY_DESCRIPTIONS = {'Gift Boxes':'Personalised gift boxes in Pakistan for birthdays, anniversaries, weddings and thoughtful surprises. Choose a ready-to-gift collection with nationwide delivery.','Frames & Wall Art':'Custom photo frames and wall art gifts made for memories, celebrations and meaningful home décor. Share your design details on WhatsApp before production.','Jewellery':'Personalised jewellery gifts including lockets, bracelets and keepsakes for someone special, with gift-ready presentation across Pakistan.','Perfumes':'Shop fragrance gifts in Pakistan for birthdays, anniversaries and everyday moments, with affordable delivery nationwide.','Mugs & Bottles':'Custom mugs and bottles with names, photos or messages—practical personalised gifts for friends, family and colleagues.','Accessories':'Thoughtful personalised accessories and useful gift ideas for every occasion, available with cash on delivery across Pakistan.'};
     const CATEGORY_IMAGES = {'Gift Boxes':'gift-boxes.jpg','Frames & Wall Art':'frames.jpg','Nikkah & Islamic':'nikkah.jpg','Jewellery':'jewellery.jpg','Accessories':'accessories.jpg','Mugs & Bottles':'mugs.jpg','Pens & Journals':'pens-journals.jpg','Home & Decor':'home-decor.jpg','Bags & Apparel':'bags-apparel.jpg',"Men's Shawls":'mens-shawls.jpg','Cotton Unstitched Suits':'cotton-suits.jpg','Wash N Wear Unstitched Suits':'wash-wear.jpg'};
     // Bestseller: the catalogue API exposes no sales counts, so this sorts
     // featured products first, then newest. TODO (owner): add a real
@@ -205,7 +206,7 @@
         const catFile = CATEGORY_IMAGES[categoryParam];
         if (catImg && catFile) { catImg.src = '/assets/category_cards_148x125/' + catFile; catImg.alt = categoryParam; catImg.style.display = 'block'; }
         else if (catImg) { catImg.style.display = 'none'; }
-        catDesc.textContent = 'Premium personalised gifts and thoughtful accessories from GiftWALA collection.';
+        catDesc.textContent = CATEGORY_DESCRIPTIONS[categoryParam] || ('Shop personalised ' + categoryParam.toLowerCase() + ' gifts in Pakistan from GiftWALA, with nationwide delivery and WhatsApp order confirmation.');
       } else if (searchParam) {
         title.textContent = 'Search: ' + searchParam;
         catHeader.style.display = 'none';
