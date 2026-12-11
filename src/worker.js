@@ -62,12 +62,15 @@ function injectSeoMeta(html, pathname = '/') {
   const utility = ['/cart.html', '/checkout.html', '/wishlist.html', '/order-status.html'].includes(pathname);
   let out = html;
   if (title) out = out.replace(/<title>[^<]*<\/title>/i, `<title>${title}</title>`);
+  const fallbackDescription = 'Shop personalised gifts, custom gift boxes and accessories in Pakistan from GiftWALA. Nationwide delivery and WhatsApp order confirmation.';
+  if (!/<meta[^>]+name=["']description["']/i.test(out)) out = out.replace(/<\/head>/i, `<meta name="description" content="${fallbackDescription}">\n</head>`);
   if (utility && !/<meta[^>]+name=["']robots["']/i.test(out)) {
     out = out.replace(/<meta[^>]+name=["']description["'][^>]*>/i, '$&<meta name="robots" content="noindex,follow">');
   }
   const canonical = `https://giftwalapk.store${pathname === '/index.html' ? '/' : pathname}`;
   if (!/<link[^>]+rel=["']canonical["']/i.test(out)) out = out.replace(/<\/head>/i, `<link rel="canonical" href="${canonical}">\n</head>`);
-  if (!/<meta[^>]+property=["']og:title["']/i.test(out)) out = out.replace(/<\/head>/i, `<meta property="og:type" content="website"><meta property="og:site_name" content="GiftWALA"><meta property="og:title" content="${title || 'GiftWALA — Personalised Gifts in Pakistan'}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="https://giftwalapk.store/assets/brand/giftwala-logo-original.png"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title || 'GiftWALA — Personalised Gifts in Pakistan'}"><meta name="twitter:image" content="https://giftwalapk.store/assets/brand/giftwala-logo-original.png">\n</head>`);
+  if (!/<meta[^>]+property=["']og:title["']/i.test(out)) out = out.replace(/<\/head>/i, `<meta property="og:type" content="website"><meta property="og:site_name" content="GiftWALA"><meta property="og:title" content="${title || 'GiftWALA — Personalised Gifts in Pakistan'}"><meta property="og:description" content="${fallbackDescription}"><meta property="og:url" content="${canonical}"><meta property="og:locale" content="en_PK"><meta property="og:image" content="https://giftwalapk.store/assets/brand/giftwala-logo-original.png"><meta property="og:image:alt" content="GiftWALA personalised gifts in Pakistan"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title || 'GiftWALA — Personalised Gifts in Pakistan'}"><meta name="twitter:description" content="${fallbackDescription}"><meta name="twitter:url" content="${canonical}"><meta name="twitter:image" content="https://giftwalapk.store/assets/brand/giftwala-logo-original.png">\n</head>`);
+  if (!/<meta[^>]+name=["']author["']/i.test(out)) out = out.replace(/<\/head>/i, `<meta name="author" content="GiftWALA"><meta name="theme-color" content="#0B0906">\n</head>`);
   if (title && !out.includes('id="giftwala-site-schema"')) out = out.replace(/<\/head>/i, `<script type="application/ld+json" id="giftwala-site-schema">${JSON.stringify({"@context":"https://schema.org","@type":"Organization","name":"GiftWALA","url":"https://giftwalapk.store/","logo":"https://giftwalapk.store/assets/brand/giftwala-logo-original.png","sameAs":["https://www.instagram.com/gift_walaofficial"]})}</script>\n</head>`);
   return out;
 }
