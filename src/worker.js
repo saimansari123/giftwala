@@ -374,6 +374,8 @@ export default {
                   "image": [img],
                   "description": rawDesc,
                   "sku": sku,
+                  "category": pRow.category || "Personalised Gifts",
+                  "inLanguage": "en-PK",
                   "mainEntityOfPage": canonical,
                   "brand": {
                     "@type": "Brand",
@@ -392,7 +394,16 @@ export default {
                     }
                   }
                 });
-                html = html.replace('</head>', `<script type="application/ld+json">${schemaJson}</script></head>`);
+                const breadcrumbJson = JSON.stringify({
+                  "@context": "https://schema.org",
+                  "@type": "BreadcrumbList",
+                  "itemListElement": [
+                    {"@type":"ListItem","position":1,"name":"Home","item":"https://giftwalapk.store/"},
+                    {"@type":"ListItem","position":2,"name":pRow.category || "Personalised Gifts","item":`https://giftwalapk.store/all-shop.html?category=${encodeURIComponent(pRow.category || "Personalised Gifts")}`},
+                    {"@type":"ListItem","position":3,"name":pRow.name,"item":canonical}
+                  ]
+                });
+                html = html.replace('</head>', `<script type="application/ld+json">${schemaJson}</script><script type="application/ld+json">${breadcrumbJson}</script></head>`);
               }
             } catch (e) {}
           }
