@@ -269,6 +269,8 @@ section{padding:64px 0}
 .star-pick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;display:block}
 .star-pick button.on{color:var(--gold);border-color:var(--line)}
 .star-pick button.on svg{fill:currentColor}
+.star-pick button:hover,.star-pick button:focus-visible{color:var(--gold);border-color:var(--gold);transform:translateY(-1px)}
+.star-pick button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media(max-width:900px){.rev-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.rev-grid{grid-template-columns:1fr}.rev-summary{padding:20px;gap:18px}}
 details.faq{border:1px solid var(--line-soft);border-radius:12px;background:var(--panel);margin-bottom:10px}
@@ -1903,11 +1905,16 @@ function paintStarPick(){
       var b=document.createElement("button");
       b.type="button"; b.className=(n<=reviewStars?"on":"");
       b.setAttribute("aria-label","Rate "+n+" star"+(n===1?"":"s"));
+      b.setAttribute("aria-pressed",n<=reviewStars?"true":"false");
       b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+STAR_PATH+'"/></svg>';
       b.addEventListener("click",function(){reviewStars=n; paintStarPick()});
+      b.addEventListener("mouseenter",function(){
+        box.querySelectorAll("button").forEach(function(x,idx){x.classList.toggle("on",idx<n)});
+      });
       box.appendChild(b);
     })(i);
   }
+  box.onmouseleave=paintStarPick;
 }
 function openReviewForm(){
   var opts=PRODUCTS.map(function(p){return '<option value="'+esc(p.name)+'">'+esc(p.name)+'</option>'}).join("");
