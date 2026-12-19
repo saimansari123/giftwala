@@ -60,7 +60,9 @@ function injectSeoMeta(html, pathname = '/') {
   };
   const title = titles[pathname] || titles[`/${page}`];
   const utility = ['/cart.html', '/checkout.html', '/wishlist.html', '/order-status.html'].includes(pathname);
-  let out = html;
+  // Storefront always opens in the light theme, independent of the visitor's
+  // OS/browser preference or an older saved dark-theme value.
+  let out = html.replace(/<script>try\{var __gwT=localStorage\.getItem\('giftwala-theme'\);document\.documentElement\.setAttribute\('data-theme',__gwT\|\(window\.matchMedia&&matchMedia\('\(prefers-color-scheme: light\)'\)\.matches\?'light':'dark'\)\)\}catch\(__gwE\)\{document\.documentElement\.setAttribute\('data-theme','dark'\)\}<\/script>/g, '<script>document.documentElement.setAttribute("data-theme","light");try{localStorage.setItem("giftwala-theme","light")}catch(e){}</script>');
   if (title) out = out.replace(/<title>[^<]*<\/title>/i, `<title>${title}</title>`);
   const fallbackDescription = 'Shop personalised gifts, custom gift boxes and accessories in Pakistan from GiftWALA. Nationwide delivery and WhatsApp order confirmation.';
   if (!/<meta[^>]+name=["']description["']/i.test(out)) out = out.replace(/<\/head>/i, `<meta name="description" content="${fallbackDescription}">\n</head>`);
