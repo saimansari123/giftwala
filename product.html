@@ -260,7 +260,7 @@ async function load(){const r=await fetch('/api/products/'+encodeURIComponent(id
     box.className = 'gw-delivery-box';
     box.innerHTML =
       '<div class="gw-row">' + ICON_TRUCK + '<span><b>Delivery across Pakistan</b> — timing is confirmed with you on WhatsApp when you order.</span></div>' +
-      '<div class="gw-row">' + ICON_CARD + '<span><b>Delivery Rs. 300 per order</b> · Cash on Delivery available · Prepaid orders get 15% off.</span></div>' +
+      '<div class="gw-row">' + ICON_CARD + '<span><b>Important: Rs. 300 delivery charges are payable in advance</b> · Product payment can be Cash on Delivery · Prepaid products get 15% off.</span></div>' +
       '<div class="gw-row">' + ICON_RETURN + '<span><b>Returns:</b> personalised items can&rsquo;t be returned for a change of mind. Damaged, defective or wrong item? We replace or refund — see <a href="/delivery-returns.html">Delivery &amp; Returns</a> or the <a href="/faq.html">FAQ</a>.</span></div>';
     var anchor = d.querySelector('#share') || d.querySelector('#wa') || d.querySelector('.total');
     if (anchor && anchor.parentNode) anchor.after(box);
