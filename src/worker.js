@@ -168,13 +168,19 @@ const validSku = v => {
 const productOut = p => {
   if (!p) return p;
   let images = [], sizes = [];
+  const regularPrice = Number(p.price || 0);
+  const rawSalePrice = Number(p.sale_price || 0);
+  // A sale price must be lower than the regular price. Older/imported rows
+  // sometimes had these two values reversed; never display that backwards.
+  const salePrice = rawSalePrice > 0 && rawSalePrice < regularPrice ? rawSalePrice : null;
   try { images = JSON.parse(p.images || '[]'); } catch { images = p.images ? [String(p.images)] : []; }
   try { sizes = JSON.parse(p.sizes || '[]'); } catch { sizes = []; }
   return {
     ...p,
     name: cleanText(p.name),
     description: cleanText(p.description),
-    salePrice: p.sale_price,
+    price: regularPrice,
+    salePrice,
     imageUrl: sanitizeImageUrl(p.image_url),
     cardImage: sanitizeImageUrl(p.card_image_url),
     images,
@@ -571,7 +577,7 @@ export default {
             const r = await env.DB.prepare(
               "SELECT id,name,sku,category,price,sale_price FROM products WHERE (hidden IS NULL OR hidden = 0) ORDER BY featured DESC, created_at DESC, sku ASC"
             ).all();
-            return json((r.results || []).map(p => ({ id:p.id, name:cleanText(p.name), sku:p.sku, category:cleanText(p.category), price:p.price, salePrice:p.sale_price })));
+            return json((r.results || []).map(p => ({ id:p.id, name:cleanText(p.name), sku:p.sku, category:cleanText(p.category), price:Number(p.price || 0), salePrice:Number(p.sale_price || 0) > 0 && Number(p.sale_price) < Number(p.price) ? Number(p.sale_price) : null })));
           }
           const home = url.searchParams.get('home') === '1';
           const fields = "id,name,sku,category,price,sale_price,stock,description,CASE WHEN image_url LIKE 'data:image/%' THEN '/api/product-images/' || id ELSE image_url END AS image_url,CASE WHEN card_image_url <> '' THEN '/api/product-images/' || id || '/card' ELSE '' END AS card_image_url,featured,created_at,sizes";
