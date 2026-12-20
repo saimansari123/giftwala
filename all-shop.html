@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="icon" type="image/png" sizes="512x512" href="/assets/giftwala-favicon-512.png">
   <link rel="stylesheet" href="/styles.css">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Shop All Gifts | GiftWALA","url":"https://giftwalapk.store/all-shop.html","description":"All GiftWALA personalised gifts.","isPartOf":{"@type":"WebSite","name":"GiftWALA","url":"https://giftwalapk.store/"},"publisher":{"@type":"Organization","name":"GiftWALA","url":"https://giftwalapk.store/","email":"hello@giftwala.pk","sameAs":["https://instagram.com/gift_walaofficial"]}}</script>
+  <script id="shop-collection-schema" type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Shop All Gifts | GiftWALA","url":"https://giftwalapk.store/all-shop.html","description":"All GiftWALA personalised gifts.","isPartOf":{"@type":"WebSite","name":"GiftWALA","url":"https://giftwalapk.store/"},"publisher":{"@type":"Organization","name":"GiftWALA","url":"https://giftwalapk.store/","email":"hello@giftwala.pk","sameAs":["https://instagram.com/gift_walaofficial"]}}</script>
   <style>
     .all-shop { padding: 70px 10%; max-width: 1400px; margin: 0 auto; }
     .category-header { margin-bottom: 40px; }
@@ -27,6 +27,7 @@
     .all-shop h1 { font: 600 48px 'Archivo'; margin: 10px 0 30px; }
     .all-shop .product-grid { margin-top: 25px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
     .all-shop .product-card { cursor: pointer; }
+    .all-shop .product-link { display: block; }
     .all-shop .product-image { width: 100%; height: 280px; overflow: hidden; background: #eceae6; position: relative; }
     .all-shop .product-image img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.3s; }
     .all-shop .product-card:hover .product-image img { transform: scale(1.05); }
@@ -107,7 +108,8 @@
   <script>
     const money = n => 'Rs. ' + Number(n || 0).toLocaleString('en-PK');
     const params = new URLSearchParams(location.search);
-    const categoryParam = params.get('category');
+    const serverCategory = document.querySelector('main.all-shop').dataset.category;
+    const categoryParam = serverCategory || params.get('category');
     const searchParam = params.get('search') || '';
     const box = document.getElementById('products');
     const title = document.getElementById('page-title');
@@ -177,12 +179,13 @@
         const oldPrice = original > sale ? ' <del class="old-price">' + money(original) + '</del>' : '';
         const inStock = Number(p.stock || 0) > 0;
         const stockNote = inStock ? '' : ' <span class="out-of-stock">Out of stock</span>';
-        return '<article class="product-card" data-product-id="' + esc(sku) + '" data-sku="' + esc(sku) + '" onclick="location.href=\'/product.html?id=' + encodeURIComponent(sku) + '\'">' +
+        const href = '/product.html?id=' + encodeURIComponent(sku);
+        return '<article class="product-card" data-product-id="' + esc(sku) + '" data-sku="' + esc(sku) + '">' +
           '<div class="product-image">' +
           '<img loading="lazy" decoding="async" width="640" height="640" src="' + esc(imageUrl) + '" alt="' + esc(p.name) + '" onerror="this.onerror=null;this.src=\'' + esc(mainImg) + '\'">' +
           '</div>' +
           '<div class="product-info">' +
-            '<h3>' + esc(p.name) + '</h3>' +
+            '<h3><a class="product-link" href="' + href + '">' + esc(p.name) + '</a></h3>' +
             '<p>' + esc(p.description || 'Thoughtfully selected for you.') + '</p>' +
             '<b class="price">' + money(sale) + oldPrice + '</b>' + stockNote +
           '</div>' +
@@ -219,6 +222,11 @@
       applyFilters();
     }
 
+    box.addEventListener('click', event => {
+      if (event.target.closest('a, button')) return;
+      const link = event.target.closest('.product-card')?.querySelector('.product-link');
+      if (link) location.assign(link.href);
+    });
     [searchInput, categorySelect, priceSelect, sortSelect, stockCheck].forEach(el => el.addEventListener('input', applyFilters));
     searchInput.addEventListener('input', () => {
       // Keep the search term in the URL so a filtered view is shareable.
@@ -228,6 +236,10 @@
       history.replaceState(null, '', u);
     });
     document.getElementById('clearFilters').addEventListener('click', () => {
+      if (serverCategory) {
+        location.assign('/all-shop.html');
+        return;
+      }
       searchInput.value = '';
       categorySelect.value = 'All';
       priceSelect.value = 'all';
@@ -248,11 +260,11 @@
       .then(r => r.json())
       .then(data => {
         if (Array.isArray(data)) renderProducts(data);
-        else box.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: #999;">Invalid data format.</p>';
+        else if (!serverCategory) box.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: #999;">Invalid data format.</p>';
       })
       .catch(err => {
         console.error('Load error:', err);
-        box.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: #999;">Could not load products. Please try again.</p>';
+        if (!serverCategory) box.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: #999;">Could not load products. Please try again.</p>';
       });
   </script>
   <script>

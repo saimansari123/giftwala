@@ -14,7 +14,14 @@
 		"binding": "ASSETS",
 		"run_worker_first": [
 			"/api/*",
-			"/product.html*"
+			"/product.html",
+			"/product",
+			"/product/",
+			"/all-shop.html",
+			"/all-shop",
+			"/category/*",
+			"/sitemap.xml",
+			"/sitemap-live.xml"
 		]
 	},
 	"observability": {

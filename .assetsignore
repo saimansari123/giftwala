@@ -11,6 +11,9 @@ migrations/
 package.json
 package-lock.json
 wrangler.jsonc
+SEMANTIC-SEO-PLAN.md
+GIFTWALA-KORAY-SEO-PLAN.md
+GIFTWALA-KEYWORD-RESEARCH.md
 header-search-fix.css
 mobile-navigation.js
 *.log

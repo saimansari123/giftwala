@@ -279,6 +279,202 @@ function getClientIP(req) {
          'unknown';
 }
 
+const STORE_ORIGIN = 'https://giftwalapk.store';
+const productPath = sku => '/product.html?id=' + encodeURIComponent(sku);
+const categoryPath = category => '/category/' + seoSlug(category);
+const visibleCategoriesSql = `SELECT DISTINCT TRIM(category) AS name FROM products
+  WHERE COALESCE(hidden,0)=0 AND TRIM(category) <> '' AND sku <> '' ORDER BY name`;
+
+function jsonLd(data) {
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+}
+
+function seoHtml(html, method, status = 200) {
+  return new Response(method === 'HEAD' ? null : html, {
+    status,
+    headers: {
+      ...SECURITY_HEADERS,
+      'content-type': 'text/html; charset=UTF-8',
+      'cache-control': 'no-store'
+    }
+  });
+}
+
+function seoUnavailable(message, method, status = 404) {
+  const title = emailEsc(message);
+  return seoHtml(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title} | GiftWALA</title></head><body><main><h1>${title}</h1><p><a href="/all-shop.html">Browse all gifts</a></p></main></body></html>`, method, status);
+}
+
+function seoRedirect(url) {
+  return new Response(null, {
+    status: 301,
+    headers: { ...SECURITY_HEADERS, location: url.href, 'cache-control': 'no-store' }
+  });
+}
+
+function setSeoHead(html, title, description, canonical) {
+  return html
+    .replace(/<title>[^<]*<\/title>/i, () => `<title>${emailEsc(title)}</title>`)
+    .replace(/<meta name="description"[^>]*>/i, () => `<meta name="description" content="${emailEsc(description)}">`)
+    .replace(/<meta property="og:title"[^>]*>/i, () => `<meta property="og:title" content="${emailEsc(title)}">`)
+    .replace(/<meta property="og:description"[^>]*>/i, () => `<meta property="og:description" content="${emailEsc(description)}">`)
+    .replace(/<meta property="og:url"[^>]*>/i, () => `<meta property="og:url" content="${emailEsc(canonical)}">`)
+    .replace(/<link rel="canonical"[^>]*>/gi, '')
+    .replace(/<\/head>/i, () => `<link rel="canonical" href="${emailEsc(canonical)}">\n</head>`);
+}
+
+function breadcrumb(items) {
+  return jsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map(([name, item], index) => ({
+      '@type': 'ListItem', position: index + 1, name, item
+    }))
+  });
+}
+
+async function serveProductSeo(req, env, url) {
+  const key = url.searchParams.get('id') || url.searchParams.get('sku');
+  if (!key) return seoUnavailable('Product not found', req.method);
+  const row = await env.DB.prepare(`
+    SELECT id, sku, name, description, price, sale_price, stock, category,
+      CASE WHEN image_url LIKE 'data:image/%' THEN '/api/product-images/' || id ELSE image_url END AS image_url,
+      CASE WHEN card_image_url <> '' THEN '/api/product-images/' || id || '/card' ELSE '' END AS card_image_url
+    FROM products WHERE (sku=? OR id=?) AND COALESCE(hidden,0)=0
+    ORDER BY CASE WHEN sku=? THEN 0 ELSE 1 END LIMIT 1
+  `).bind(key, key, key).first();
+  if (!row?.sku) return seoUnavailable('Product not found', req.method);
+
+  const canonical = STORE_ORIGIN + productPath(row.sku);
+  if (url.pathname !== '/product.html' || url.searchParams.get('id') !== row.sku ||
+      url.searchParams.getAll('id').length > 1 || url.searchParams.has('sku')) {
+    const destination = new URL('/product.html', url);
+    destination.search = url.search;
+    destination.searchParams.set('id', row.sku);
+    destination.searchParams.delete('sku');
+    return seoRedirect(destination);
+  }
+
+  // The asset binding serves the HTML file at its extensionless URL under
+  // Cloudflare's default HTML handling. The public URL stays /product.html.
+  const asset = await env.ASSETS.fetch(new Request(new URL('/product', url)));
+  if (!asset.ok) return seoUnavailable('Product page unavailable', req.method, 503);
+
+  const product = productOut(row);
+  const title = `${product.name} — Personalised Gift in Pakistan | GiftWALA`;
+  const description = (product.description || `Shop ${product.name} from GiftWALA in Pakistan.`).slice(0, 160);
+  const rawImage = product.cardImage || product.imageUrl;
+  const image = rawImage ? new URL(rawImage, STORE_ORIGIN).href : '';
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description,
+    sku: product.sku,
+    category: product.category || 'Personalised Gifts',
+    inLanguage: 'en-PK',
+    mainEntityOfPage: canonical,
+    brand: { '@type': 'Brand', name: 'GiftWALA' },
+    offers: {
+      '@type': 'Offer',
+      url: canonical,
+      priceCurrency: 'PKR',
+      price: Number(product.salePrice || product.price || 0).toFixed(2),
+      availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition',
+      seller: { '@type': 'Organization', name: 'GiftWALA' }
+    }
+  };
+  if (image) schema.image = [image];
+  const category = String(product.category || '').trim();
+  const trail = [['Home', STORE_ORIGIN + '/']];
+  if (seoSlug(category)) trail.push([category, STORE_ORIGIN + categoryPath(category)]);
+  trail.push([product.name, canonical]);
+
+  let html = setSeoHead(await asset.text(), title, description, canonical);
+  if (image) html = html.replace(/<meta property="og:image"[^>]*>/i, () => `<meta property="og:image" content="${emailEsc(image)}">`);
+  html = html.replace(/<\/head>/i, () => `${jsonLd(schema)}${breadcrumb(trail)}</head>`);
+  return seoHtml(injectMetaPixel(injectSeoMeta(html, url.pathname), url.pathname), req.method);
+}
+
+function categoryProductCards(rows) {
+  const money = value => 'Rs. ' + Number(value || 0).toLocaleString('en-PK');
+  return rows.map(row => {
+    const product = productOut(row);
+    const sku = emailEsc(product.sku);
+    const image = product.cardImage || product.imageUrl;
+    const price = product.salePrice || product.price;
+    const oldPrice = product.salePrice ? ` <del class="old-price">${money(product.price)}</del>` : '';
+    const stock = product.stock > 0 ? '' : ' <span class="out-of-stock">Out of stock</span>';
+    return `<article class="product-card" data-product-id="${sku}" data-sku="${sku}">
+        ${image ? `<div class="product-image"><img loading="lazy" width="640" height="640" src="${emailEsc(image)}" alt="${emailEsc(product.name)}"></div>` : ''}
+        <div class="product-info"><h3><a class="product-link" href="${productPath(product.sku)}">${emailEsc(product.name)}</a></h3><p>${emailEsc(product.description || 'Thoughtfully selected for you.')}</p><b class="price">${money(price)}${oldPrice}</b>${stock}</div>
+    </article>`;
+  }).join('\n');
+}
+
+async function serveShopSeo(req, env, url) {
+  const isCategory = url.pathname.startsWith('/category/');
+  const slug = isCategory ? url.pathname.slice('/category/'.length).replace(/\/$/, '').toLowerCase() : '';
+  const legacyCategory = url.searchParams.get('category')?.trim();
+  if (!isCategory && (!legacyCategory || legacyCategory.toLowerCase() === 'all')) {
+    // Use the asset URL internally so the public All Shop page works with
+    // the same search and filter query parameters.
+    return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL('/all-shop', url), { method: req.method })));
+  }
+
+  const { results = [] } = await env.DB.prepare(visibleCategoriesSql).all();
+  const category = results.find(({ name }) => isCategory
+    ? slug && seoSlug(name) === slug
+    : name.toLowerCase() === legacyCategory.toLowerCase());
+  if (!category || !seoSlug(category.name)) return seoUnavailable('Category not found', req.method);
+
+  const path = categoryPath(category.name);
+  if (url.pathname !== path || url.searchParams.has('category')) {
+    const destination = new URL(path, url);
+    destination.search = url.search;
+    destination.searchParams.delete('category');
+    return seoRedirect(destination);
+  }
+
+  const [asset, products] = await Promise.all([
+    env.ASSETS.fetch(new Request(new URL('/all-shop', url))),
+    env.DB.prepare(`
+      SELECT id, sku, name, description, price, sale_price, stock,
+        CASE WHEN image_url LIKE 'data:image/%' THEN '/api/product-images/' || id ELSE image_url END AS image_url,
+        CASE WHEN card_image_url <> '' THEN '/api/product-images/' || id || '/card' ELSE '' END AS card_image_url
+      FROM products WHERE COALESCE(hidden,0)=0 AND TRIM(category)=? AND sku<>''
+      ORDER BY featured DESC, created_at DESC, sku ASC
+    `).bind(category.name).all()
+  ]);
+  if (!asset.ok) return seoUnavailable('Shop page unavailable', req.method, 503);
+  const rows = products.results || [];
+  if (!rows.length) return seoUnavailable('Category not found', req.method);
+
+  const title = `${category.name} | Shop Online in Pakistan | GiftWALA`;
+  const description = `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
+  const canonical = STORE_ORIGIN + path;
+  const name = emailEsc(category.name);
+  const schema = jsonLd({
+    '@context': 'https://schema.org', '@type': 'CollectionPage',
+    name: category.name, url: canonical, description
+  });
+  const trail = breadcrumb([
+    ['Home', STORE_ORIGIN + '/'], ['All Shop', STORE_ORIGIN + '/all-shop.html'], [category.name, canonical]
+  ]);
+
+  const html = setSeoHead(await asset.text(), title, description, canonical)
+    .replace(/<script id="shop-collection-schema"[^>]*>[\s\S]*?<\/script>/i, () => schema + trail)
+    .replace('<main class="all-shop">', () => `<main class="all-shop" data-category="${name}">`)
+    .replace('id="category-header" style="display:none;"', 'id="category-header"')
+    .replace('<h1 id="category-name"></h1>', () => `<h1 id="category-name">${name}</h1>`)
+    .replace('<p id="category-desc"></p>', () => `<p id="category-desc">${emailEsc(description)}</p>`)
+    .replace('<span id="product-count"></span>', () => `<span id="product-count">${rows.length}</span>`)
+    .replace('<h1 id="page-title">', '<h1 id="page-title" style="display:none;">')
+    .replace('<p>Loading...</p>', () => categoryProductCards(rows));
+  return seoHtml(html, req.method);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -335,144 +531,32 @@ export default {
       const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>GiftWALA Products</title><link>https://giftwalapk.store/</link><description>Personalised gifts in Pakistan</description>${items}</channel></rss>`;
       return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'public, max-age=900',...SECURITY_HEADERS}});
     }
-    if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && req.method === 'GET') {
+    if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && ['GET', 'HEAD'].includes(req.method)) {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
       const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html', 'gift-guides.html', 'gifts-for-him.html', 'gifts-for-her.html', 'personalised-gifts-pakistan.html', 'birthday-gifts-pakistan.html', 'anniversary-gifts-pakistan.html', 'nikkah-gifts-pakistan.html'];
       const [products, categories] = await Promise.all([
         env.DB.prepare("SELECT sku FROM products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL ORDER BY created_at DESC").all(),
-        env.DB.prepare("SELECT name FROM categories UNION SELECT DISTINCT category AS name FROM products WHERE COALESCE(hidden,0)=0 ORDER BY name").all()
+        env.DB.prepare(visibleCategoriesSql).all()
       ]);
-      const urls = staticUrls.map(p => `https://giftwalapk.store/${p}`);
-      for (const c of (categories.results || [])) if (c.name) urls.push(`https://giftwalapk.store/category/${seoSlug(c.name)}`);
-      for (const p of (products.results || [])) if (p.sku) urls.push(`https://giftwalapk.store/product.html?id=${encodeURIComponent(p.sku)}`);
-      const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
-      return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
+      const urls = new Set(staticUrls.map(path => `${STORE_ORIGIN}/${path}`));
+      for (const { name } of categories.results || []) if (seoSlug(name)) urls.add(STORE_ORIGIN + categoryPath(name));
+      for (const { sku } of products.results || []) if (sku) urls.add(STORE_ORIGIN + productPath(sku));
+      const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...urls].map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
+      return new Response(req.method === 'HEAD' ? null : xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const isProduct = ['/product.html', '/product', '/product/'].includes(url.pathname);
+      const isShop = ['/all-shop.html', '/all-shop'].includes(url.pathname) || url.pathname.startsWith('/category/');
+      if (isProduct || isShop) {
+        try {
+          return await (isProduct ? serveProductSeo(req, env, url) : serveShopSeo(req, env, url));
+        } catch (error) {
+          console.error('Storefront SEO route failed:', error);
+          return seoUnavailable('Store page temporarily unavailable', req.method, 503);
+        }
+      }
     }
     if (!url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/product.html' && req.method === 'GET') {
-        const productPage = await env.ASSETS.fetch(req);
-        if (productPage.ok) {
-          let html = await productPage.text();
-          const sku = url.searchParams.get('id');
-          const canonical = `https://giftwalapk.store/product.html${sku ? '?id=' + encodeURIComponent(sku) : ''}`;
-          
-          if (sku) {
-            try {
-              const pRow = await env.DB.prepare("SELECT name, description, price, sale_price, stock, category, image_url, card_image_url FROM products WHERE sku = ? OR id = ? LIMIT 1").bind(sku, sku).first();
-              if (pRow) {
-                const title = `${pRow.name} — Personalised Gift in Pakistan | GiftWALA`;
-                const rawDesc = pRow.description ? pRow.description.replace(/<[^>]*>/g, ' ').substring(0, 150) + '...' : `Buy ${pRow.name} online in Pakistan from GiftWALA. Customised gifts with cash on delivery nationwide.`;
-                const desc = rawDesc.replace(/"/g, '&quot;');
-                const price = Number(pRow.sale_price || pRow.price || 0);
-                const rawImg = String(pRow.card_image_url || pRow.image_url || '');
-                const img = rawImg.startsWith('http') ? rawImg : (rawImg.startsWith('data:') ? `https://giftwalapk.store/api/product-images/${sku}/card` : (rawImg ? `https://giftwalapk.store${rawImg}` : `https://giftwalapk.store/api/product-images/${sku}/card`));
-                
-                // Replace title and meta description dynamically for Google / social bots
-                html = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-                           .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}">`)
-                           .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`)
-                           .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`)
-                           .replace(/<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${canonical}">`)
-                           .replace(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${img}">`);
-
-                // Inject Product JSON-LD schema for rich snippets in Google (stars, price, availability)
-                const schemaJson = JSON.stringify({
-                  "@context": "https://schema.org/",
-                  "@type": "Product",
-                  "name": pRow.name,
-                  "image": [img],
-                  "description": rawDesc,
-                  "sku": sku,
-                  "category": pRow.category || "Personalised Gifts",
-                  "inLanguage": "en-PK",
-                  "mainEntityOfPage": canonical,
-                  "brand": {
-                    "@type": "Brand",
-                    "name": "GiftWALA"
-                  },
-                  "offers": {
-                    "@type": "Offer",
-                    "url": canonical,
-                    "priceCurrency": "PKR",
-                    "price": price.toFixed(2),
-                    "itemCondition": "https://schema.org/NewCondition",
-                    "availability": Number(pRow.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-                    "seller": {
-                      "@type": "Organization",
-                      "name": "GiftWALA"
-                    }
-                  }
-                });
-                const breadcrumbJson = JSON.stringify({
-                  "@context": "https://schema.org",
-                  "@type": "BreadcrumbList",
-                  "itemListElement": [
-                    {"@type":"ListItem","position":1,"name":"Home","item":"https://giftwalapk.store/"},
-                    {"@type":"ListItem","position":2,"name":pRow.category || "Personalised Gifts","item":`https://giftwalapk.store/all-shop.html?category=${encodeURIComponent(pRow.category || "Personalised Gifts")}`},
-                    {"@type":"ListItem","position":3,"name":pRow.name,"item":canonical}
-                  ]
-                });
-                html = html.replace('</head>', `<script type="application/ld+json">${schemaJson}</script><script type="application/ld+json">${breadcrumbJson}</script></head>`);
-              }
-            } catch (e) {}
-          }
-
-          const fixed = injectMetaPixel(injectSeoMeta(html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${canonical}">`), url.pathname), url.pathname);
-          const headers = new Headers(productPage.headers); headers.set('cache-control','no-store');
-          return withSecurityHeaders(new Response(fixed, {status: productPage.status, headers}));
-        }
-      }
-      // Category page SEO — supports both legacy query URLs and clean crawlable
-      // URLs such as /category/gift-boxes.
-      // Open Graph tags, canonical URL and CollectionPage/BreadcrumbList schema.
-      if ((url.pathname === '/all-shop.html' || url.pathname.startsWith('/category/')) && req.method === 'GET') {
-        const categorySlug = url.pathname.startsWith('/category/') ? url.pathname.slice('/category/'.length).replace(/\/$/, '') : '';
-        let category = url.searchParams.get('category');
-        if (!category && categorySlug) {
-          const categoryRows = await env.DB.prepare('SELECT name FROM categories UNION SELECT DISTINCT category AS name FROM products WHERE COALESCE(hidden,0)=0').all();
-          category = (categoryRows.results || []).find(row => seoSlug(row.name) === categorySlug)?.name || categorySlug.replace(/-/g, ' ');
-        }
-        if (category) {
-          try {
-            const assetUrl = new URL('/all-shop.html', url);
-            assetUrl.searchParams.set('category', category);
-            const html = await env.ASSETS.fetch(new Request(assetUrl.toString(), req)).then(r => r.ok ? r.text() : null);
-            if (html) {
-              const catRow = await env.DB.prepare("SELECT name FROM categories WHERE name = ? LIMIT 1").bind(category).first();
-              const catName = catRow?.name || category;
-              const title = `${catName} | Personalised Gifts in Pakistan | GiftWALA`;
-              const desc = `Shop personalised ${catName.toLowerCase()} gifts online in Pakistan from GiftWALA. Customised gift boxes and accessories with cash on delivery nationwide.`;
-              const catUrl = `https://giftwalapk.store/category/${seoSlug(catName)}`;
-              const breadcrumb = JSON.stringify({
-                "@context": "https://schema.org/",
-                "@type": "BreadcrumbList",
-                "itemListElement": [
-                  {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://giftwalapk.store/"},
-                  {"@type": "ListItem", "position": 2, "name": catName, "item": catUrl}
-                ]
-              });
-              const collectionSchema = JSON.stringify({
-                "@context": "https://schema.org/",
-                "@type": "CollectionPage",
-                "name": title,
-                "url": catUrl,
-                "description": desc,
-                "isPartOf": {"@type": "WebSite", "name": "GiftWALA", "url": "https://giftwalapk.store/"},
-                "publisher": {"@type": "Organization", "name": "GiftWALA", "url": "https://giftwalapk.store/", "sameAs": ["https://instagram.com/gift_walaofficial"]}
-              });
-              let fixed = html
-                .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-                .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${desc}">`)
-                .replace(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`)
-                .replace(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`)
-                .replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${catUrl}">`)
-                .replace('</head>', `<script type="application/ld+json">${breadcrumb}</script><script type="application/ld+json">${collectionSchema}</script></head>`);
-              const headers = new Headers((await env.ASSETS.fetch(new Request(assetUrl.toString(), req))).headers); headers.set('cache-control','no-store');
-              return withSecurityHeaders(new Response(fixed, {status: 200, headers}));
-            }
-          } catch (e) {}
-        }
-      }
       const asset = await env.ASSETS.fetch(req);
       const contentType = asset.headers.get('content-type') || '';
       if (req.method === 'GET' && contentType.includes('text/html') && !url.pathname.startsWith('/admin')) {
