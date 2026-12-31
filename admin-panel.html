@@ -322,6 +322,8 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
           <select class="input search" id="productCat" style="min-width:160px"></select>
           <select class="input search" id="productHidden" style="min-width:140px"><option value="all">All products</option><option value="visible">Visible only</option><option value="hidden">Hidden only</option></select>
           <select class="input search" id="productSeoFilter"><option value="">All SEO fields</option><option value="missingTitle">Missing SEO title</option><option value="missingDescription">Missing meta description</option><option value="missingAlt">Missing alt text</option><option value="missingShort">Missing short description</option><option value="duplicateTitle">Duplicate SEO title</option><option value="duplicateSlug">Duplicate slug</option></select>
+          <button class="btn" type="button" id="importSeoCsv">Import CSV</button>
+          <input type="file" id="seoCsvFile" accept=".csv,text/csv" hidden>
           <button class="btn" type="button" id="exportSeoCsv">Export SEO CSV</button>
           <button class="btn primary" data-open="product"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add product</button>
         </div>
@@ -546,6 +548,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
       <label>Available sizes / options<input class="input" name="sizes" placeholder="S, M, L, XL"><span class="hint">Enter comma-separated options, e.g. S, M, L, XL. Leave empty to hide the selector.</span></label>
       <label class="full">Description<textarea class="input" name="description"></textarea></label>
       <div class="full" id="productSeoFields"></div>
+      <div class="full" id="listingOptionsEditor"></div>
       <label class="full">Product Card Image<input class="input" type="file" id="pCardImage" accept="image/png,image/jpeg,image/webp">
         <span class="hint">This image shows on product cards. Recommended 300 × 300 px. PNG, JPG or WEBP, up to 7MB.</span>
         <div class="imgs" id="pCardImgList"></div></label>
@@ -749,7 +752,13 @@ function openOrder(id){
     ${o.message ? `<div><span>Customer message</span>${esc(o.message)}</div>` : ''}
     <div><span>Address</span>${esc(o.address)}</div>
     <div><span>Subtotal</span><strong>${money(o.subtotal ?? o.total)}</strong></div>${o.discount ? `<div><span>Prepaid discount</span><strong>− ${money(o.discount)}</strong></div>` : ''}<div><span>Delivery</span><strong>${money(o.delivery_fee ?? 300)}</strong></div><div><span>Total payable</span><strong>${money(o.total)}</strong></div>`;
-  $('orderItems').innerHTML = items.map(i => { const bits = []; if (i.personalization) bits.push('Name: ' + i.personalization); if (i.photo) bits.push('Photo: ' + i.photo); if (i.frameSize) bits.push('Frame: ' + i.frameSize); if (i.size) bits.push('Size: ' + i.size); if (i.occasion) bits.push('Occasion: ' + i.occasion); if (i.note) bits.push('Note: ' + i.note); if (i.giftNote) bits.push('Gift note: ' + i.giftNote); return `<div><span>${esc(i.name || i.sku)} × ${esc(i.quantity)}${bits.length ? `<div class="sub">${esc(bits.join(' | '))}</div>` : ''}</span><span>${money(Number(i.price || 0) * Number(i.quantity || 0))}</span></div>`; }).join('') || '<div><span class="sub">No items</span></div>';
+  $('orderItems').innerHTML = items.map(i => { const bits = []; if(i.variantOptions) bits.push('Option: '+Object.values(i.variantOptions).join(' / '));
+  for(const item of items) for(const field of Object.values(item.personalisation||{})){
+    if(field.type!=='photo'||!/^data:image\/(jpeg|png|webp);base64,/.test(field.value||''))continue;
+    const img=document.createElement('img');img.src=field.value;img.alt=field.label;img.style.cssText='max-width:140px;max-height:140px;object-fit:contain';$('orderItems').append(img);
+  }
+    for(const f of Object.values(i.personalisation||{})) bits.push(f.label+': '+(f.type==='photo'?'Photo attached':f.value));
+    if (i.personalization) bits.push('Name: ' + i.personalization); if (i.photo) bits.push('Photo: ' + i.photo); if (i.frameSize) bits.push('Frame: ' + i.frameSize); if (i.size) bits.push('Size: ' + i.size); if (i.occasion) bits.push('Occasion: ' + i.occasion); if (i.note) bits.push('Note: ' + i.note); if (i.giftNote) bits.push('Gift note: ' + i.giftNote); return `<div><span>${esc(i.name || i.sku)} × ${esc(i.quantity)}${bits.length ? `<div class="sub">${esc(bits.join(' | '))}</div>` : ''}</span><span>${money(Number(i.price || 0) * Number(i.quantity || 0))}</span></div>`; }).join('') || '<div><span class="sub">No items</span></div>';
   renderOrderTimeline(o);
   $('orderStatusBtns').innerHTML = STATUSES.map(s => `<button class="s-${s} ${s === o.status ? 'on' : ''}" data-status-set="${s}" ${s === o.status ? 'disabled' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</button>`).join('');
   $('printSlipBtn').disabled = !o.tracking_number;
@@ -974,6 +983,7 @@ async function openProductModal(id){
     f.description.value = p.description || '';
   }
   await loadSeoFields("product", p?.id || null);
+  await loadListingOptions(p?.id || null);
   renderProductImages();
   renderProductCardImage();
   $('productErr').textContent = '';
@@ -1032,6 +1042,7 @@ async function saveProduct(e){
       state.editingProduct = {id:savedId};
     }
     await saveSeoFields('product', savedId);
+    await saveListingOptions(savedId);
     $('productModal').hidden = true;
     await loadAll();
     toast('Product saved');
@@ -1730,6 +1741,8 @@ function sync(){syncLogo();var b=document.getElementById('themeToggleAdmin');if(
    then the live store. */
 (function(){var p=document.getElementById('adminPreviewPill');if(!p)return;try{if(!localStorage.getItem('giftwala_admin_token'))p.hidden=false;}catch(e){p.hidden=false;}})();
 </script>
+<script src="/listing-admin.js"></script>
+<script src="/analytics-admin.js"></script>
 </body>
 </html>
 <script>
@@ -1740,3 +1753,5 @@ function sync(){syncLogo();var b=document.getElementById('themeToggleAdmin');if(
   reset();
 })();
 </script>
+
+<script type="module" src="/seo-import.mjs"></script>

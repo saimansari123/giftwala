@@ -1,3 +1,4 @@
+import {normalizeListingOptions,resolveListingSelection} from '../listing-options.mjs';
 // SECURITY (2026-11-25) — response headers.
 // Every API response (via json()) and every static-asset response (via
 // withSecurityHeaders()) carries these headers.
@@ -290,6 +291,17 @@ async function readSeo(env, type, id) {
 }
 function productSlug(row, meta = {}) {
   return meta.slug || ((seoSlug(row.name) || 'gift') + '-' + (seoSlug(row.sku) || row.id));
+}
+async function listingOptions(env,id,includeInactive=false) {
+  const row = await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind('listing:options:'+id).first();
+  let config = {}; try { config = JSON.parse(row?.value || '{}'); } catch {}
+  if (!config.variantMode && !includeInactive) return {variants:[],fields:config.fields || [],enabled:!!config.enabled};
+  const result = await env.DB.prepare('SELECT * FROM product_variants WHERE product_id=? ORDER BY sku').bind(id).all();
+  return {variantMode:!!config.variantMode,enabled:!!config.enabled,fields:config.fields || [],variants:(result.results || [])
+    .filter(v=>includeInactive || !!v.active).map(v=>({
+      id:v.id,sku:v.sku,price:Number(v.price),comparePrice:Number(v.compare_price),
+      stock:Number(v.stock),image:v.image,active:!!v.active,options:JSON.parse(v.options_json || '{}')
+    }))};
 }
 function formatSeoTitle(template, values, fallback) {
   if (!template) return fallback;
@@ -792,6 +804,23 @@ export default {
     }
 
     try {
+      if (url.pathname === '/api/analytics-settings' && req.method === 'GET' ||
+          url.pathname === '/api/admin/analytics-settings' && ['GET','PATCH'].includes(req.method)) {
+        const key='analytics:settings';
+        if(req.method==='PATCH'){
+          const input=asObject(await body(req))||{};
+          const ga4=String(input.ga4||'').trim().toUpperCase(),gtm=String(input.gtm||'').trim().toUpperCase();
+          const mode=['none','ga4','gtm'].includes(input.mode)?input.mode:'none';
+          if((ga4&&!/^G-[A-Z0-9]+$/.test(ga4))||(gtm&&!/^GTM-[A-Z0-9]+$/.test(gtm))||
+             (mode==='ga4'&&!ga4)||(mode==='gtm'&&!gtm))return json({message:'Enter a valid measurement or container ID'},400);
+          await env.DB.prepare('INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+            .bind(key,JSON.stringify({mode,ga4,gtm})).run();
+          return json({ok:true});
+        }
+        const row=await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind(key).first();
+        return json(JSON.parse(row?.value||'{"mode":"none","ga4":"","gtm":""}'));
+      }
+
       // Health check
       if (url.pathname === '/api/health') {
         return json({ ok: true, service: 'GiftWALA API' });
@@ -830,7 +859,7 @@ export default {
         const p = await env.DB.prepare(
           `SELECT * FROM products WHERE id=${productIdLookup} AND COALESCE(hidden,0)=0`
         ).bind(key, key).first();
-        return p ? json(productOut(p)) : json({ message: 'Product not found' }, 404);
+        return p ? json({...productOut(p),listingOptions:await listingOptions(env,p.id)}) : json({ message: 'Product not found' }, 404);
       }
 
       // Health check
@@ -1021,6 +1050,40 @@ export default {
         return json({ id, name, city, comment, rating, productId, productName, status: 'pending' }, 201);
       }
 
+      if (url.pathname === '/api/admin/listing-options' && ['GET','PATCH'].includes(req.method)) {
+        const input = req.method === 'PATCH' ? asObject(await body(req)) : null;
+        const id = input?.id || url.searchParams.get('id');
+        const product = id && await env.DB.prepare('SELECT id FROM products WHERE id=?').bind(id).first();
+        if (!product) return json({message:'Product not found'},404);
+        if (req.method === 'GET') return json(await listingOptions(env,id,true));
+        let config; try { config=normalizeListingOptions(input); } catch(e) { return json({message:e.message},400); }
+        const prior = await listingOptions(env,id,true);
+        const existing = new Map(prior.variants.map(v=>[v.id,v]));
+        const bySku = new Map(prior.variants.map(v=>[v.sku,v]));
+        const statements = [];
+        const retained = new Set();
+        for (const v of config.variants) {
+          if (v.id && !existing.has(v.id)) return json({message:'Unknown variant'},400);
+          const previous = v.id ? existing.get(v.id) : bySku.get(v.sku);
+          const variantId = previous?.id || crypto.randomUUID();
+          if (retained.has(variantId)) return json({message:'Duplicate variant'},400);
+          retained.add(variantId);
+          statements.push(env.DB.prepare(`INSERT INTO product_variants
+            (id,product_id,sku,options_json,price,compare_price,stock,image,active) VALUES (?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET sku=excluded.sku,options_json=excluded.options_json,price=excluded.price,
+            compare_price=excluded.compare_price,stock=excluded.stock,image=excluded.image,active=excluded.active`)
+            .bind(variantId,id,v.sku,JSON.stringify(v.options),v.price,v.comparePrice,v.stock,v.image,v.active?1:0));
+        }
+        for (const v of prior.variants) if (!retained.has(v.id))
+          statements.push(env.DB.prepare('UPDATE product_variants SET active=0 WHERE id=? AND product_id=?').bind(v.id,id));
+        const variantMode = config.variants.length > 0 || prior.variants.length > 0;
+        statements.push(env.DB.prepare('INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          .bind('listing:options:'+id,JSON.stringify({enabled:config.enabled,fields:config.fields,variantMode})));
+        if (variantMode) statements.push(env.DB.prepare('UPDATE products SET stock=(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id=? AND active=1) WHERE id=?').bind(id,id));
+        await env.DB.batch(statements);
+        return json({ok:true});
+      }
+
       if (url.pathname === '/api/admin/seo-export' && req.method === 'GET') {
         const [index, data] = await Promise.all([
           productSeoIndex(env),
@@ -1134,7 +1197,7 @@ export default {
           fields.canonical_url = canonical.href;
         } else fields.canonical_url = '';
         fields.slug = slug;
-        fields.index_status = input.index_status === 'noindex' ? 'noindex' : 'index';
+        fields.index_status = (input.index_status ?? prior.index_status) === 'noindex' ? 'noindex' : 'index';
         fields.previous_slugs = [...new Set([...(prior.previous_slugs || []), ...(slug !== oldSlug ? [oldSlug] : [])])].filter(s => s !== slug);
         await env.DB.prepare('INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
           .bind(seoKey(type, id), JSON.stringify(fields)).run();
@@ -1212,7 +1275,7 @@ export default {
 
         // Validate items against products in DB, rebuilding each item from DB data.
         let total = 0;
-        const cleanItems = [], quantities = new Map();
+        const cleanItems = [], quantities = new Map(), variantQuantities = new Map();
         for (const rawItem of b.items) {
           const item = asObject(rawItem);
           if (!item) return json({ message: 'Invalid order item' }, 400);
@@ -1236,12 +1299,24 @@ export default {
           }
 
           // Use DB price, not client price
-          const price = product.sale_price || product.price;
+          const config = await listingOptions(env,product.id);
+          let selection;
+          try { selection=resolveListingSelection(config, sanitizeText(item.variantId,100), asObject(item.personalisation)||{}); }
+          catch(e) { return json({message:e.message},400); }
+          const variant=selection.variant;
+          if (variant) {
+            const count=(variantQuantities.get(variant.id)||0)+quantity;
+            if (count>variant.stock) return json({message:'Insufficient variant stock'},400);
+            variantQuantities.set(variant.id,count);
+          }
+          const price = (variant ? variant.price : (product.sale_price || product.price)) + selection.extra;
           total += price * quantity;
           quantities.set(product.id, reserved);
           const line = { productId:product.id, sku:product.sku, name: cleanText(product.name), quantity, price };
           /* ROUND 20 (G4): personalisation is stored with the order line
              so the admin and the customer see what was customised. */
+          if (variant) { line.variantId=variant.id; line.variantSku=variant.sku; line.variantOptions=variant.options; }
+          if (Object.keys(selection.personalisation).length) line.personalisation=selection.personalisation;
           if (item.person) line.personalization = sanitizeText(item.person, 200);
           if (item.photo) line.photo = sanitizeText(item.photo, 200);
           if (item.frameSize) line.frameSize = sanitizeText(item.frameSize, 50);
@@ -1264,6 +1339,7 @@ export default {
         total = subtotal - discount + deliveryFee;
 
         const inventory = JSON.stringify(Array.from(quantities, ([id, quantity]) => ({ id, quantity })));
+        const variantInventory = JSON.stringify(Array.from(variantQuantities, ([id,quantity])=>({id,quantity})));
         const saved = await env.DB.batch([
           env.DB.prepare("INSERT OR IGNORE INTO order_sequence (key,next_number) VALUES ('order_id',1)"),
           env.DB.prepare(`
@@ -1276,13 +1352,19 @@ export default {
               SELECT 1 FROM json_each(?) requested LEFT JOIN products p ON p.id=json_extract(requested.value,'$.id')
               WHERE p.id IS NULL OR COALESCE(p.hidden,0)<>0 OR p.stock IS NULL OR p.stock<json_extract(requested.value,'$.quantity')
             )
+            AND NOT EXISTS (
+              SELECT 1 FROM json_each(?) requested LEFT JOIN product_variants v ON v.id=json_extract(requested.value,'$.id')
+              WHERE v.id IS NULL OR v.active<>1 OR v.stock<json_extract(requested.value,'$.quantity')
+            )
             RETURNING id
-          `).bind(custName,custPhone,custEmail,custCity,custAddress,custMessage,paymentMethod,paymentReference,JSON.stringify(cleanItems),subtotal,discount,deliveryFee,total,Date.now(),inventory),
+          `).bind(custName,custPhone,custEmail,custCity,custAddress,custMessage,paymentMethod,paymentReference,JSON.stringify(cleanItems),subtotal,discount,deliveryFee,total,Date.now(),inventory,variantInventory),
           env.DB.prepare(`
             UPDATE products SET stock=stock-json_extract(requested.value,'$.quantity')
             FROM json_each(?) requested WHERE changes()>0 AND products.id=json_extract(requested.value,'$.id')
           `).bind(inventory),
-          env.DB.prepare("UPDATE order_sequence SET next_number=(SELECT MAX(CAST(substr(id,4) AS INTEGER))+1 FROM orders WHERE id GLOB 'GW-[0-9]*') WHERE key='order_id' AND changes()>0")
+          env.DB.prepare("UPDATE order_sequence SET next_number=(SELECT MAX(CAST(substr(id,4) AS INTEGER))+1 FROM orders WHERE id GLOB 'GW-[0-9]*') WHERE key='order_id' AND changes()>0"),
+          env.DB.prepare(`UPDATE product_variants SET stock=stock-json_extract(r.value,'$.quantity')
+            FROM json_each(?) r WHERE changes()>0 AND product_variants.id=json_extract(r.value,'$.id')`).bind(variantInventory)
         ]);
         const id = saved[1].results[0]?.id;
         if (!id) return json({ message: 'Stock changed. Please review the cart and try again.' }, 409);
@@ -1887,6 +1969,10 @@ export default {
             }
             inventory.set(key, (inventory.get(key) || 0) + quantity);
           }
+          const variants = new Map();
+          for (const item of items) if (item.variantId)
+            variants.set(item.variantId,(variants.get(item.variantId)||0)+Number(item.quantity));
+          const variantRequested=JSON.stringify(Array.from(variants,([id,quantity])=>({id,quantity})));
           const requested = JSON.stringify(Array.from(inventory, ([key, quantity]) => ({ key, quantity })));
           if (reopening) {
             statements.push(env.DB.prepare(`
@@ -1896,8 +1982,11 @@ export default {
                   (SELECT id FROM products WHERE id=json_extract(item.value,'$.key')),
                   (SELECT id FROM products WHERE sku=json_extract(item.value,'$.key'))
                 ) WHERE p.id IS NULL OR p.stock IS NULL OR p.stock<json_extract(item.value,'$.quantity')
+              ) AND NOT EXISTS (
+                SELECT 1 FROM json_each(?) r LEFT JOIN product_variants v ON v.id=json_extract(r.value,'$.id')
+                WHERE v.id IS NULL OR v.stock<json_extract(r.value,'$.quantity')
               )
-            `).bind(status,orderId,order.status,requested));
+            `).bind(status,orderId,order.status,requested,variantRequested));
           } else {
             statements.push(env.DB.prepare('UPDATE orders SET status=? WHERE id=? AND status=?').bind(status,orderId,order.status));
           }
@@ -1908,6 +1997,9 @@ export default {
               (SELECT id FROM products WHERE sku=json_extract(item.value,'$.key'))
             )
           `).bind(cancelling ? 1 : -1,requested));
+          statements.push(env.DB.prepare(`UPDATE product_variants SET stock=stock + ? * json_extract(r.value,'$.quantity')
+            FROM json_each(?) r WHERE changes()>0 AND product_variants.id=json_extract(r.value,'$.id')`)
+            .bind(cancelling ? 1 : -1,variantRequested));
         } else {
           statements.push(env.DB.prepare('UPDATE orders SET status=? WHERE id=? AND status=?').bind(status,orderId,order.status));
         }
