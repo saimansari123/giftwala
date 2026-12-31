@@ -9,4 +9,4 @@ Disallow: /cart.html
 Disallow: /checkout.html
 Disallow: /wishlist.html
 
-Sitemap: https://giftwalapk.store/sitemap-live.xml
+Sitemap: https://giftwalapk.store/sitemap.xml

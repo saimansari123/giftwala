@@ -247,6 +247,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
       <button data-view="coupons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>Coupons <span class="count" id="couponsCount">0</span></button>
       <button data-view="delivery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4.5h13v11h-13z"/><path d="M14.5 9h3.6l3.4 3.4v3.1h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17.2" cy="18" r="1.8"/></svg>Delivery &amp; Settings</button>
       <button data-view="content"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>Content / Pages</button>
+      <button data-view="seo-settings">SEO Settings</button>
       <button data-view="homepage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V20h14V9.5"/></svg>Homepage settings</button>
     </nav>
     <button class="btn logout-btn" id="logoutBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Sign out</button>
@@ -320,6 +321,8 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
           <input class="input search" id="productSearch" placeholder="Search name or SKU">
           <select class="input search" id="productCat" style="min-width:160px"></select>
           <select class="input search" id="productHidden" style="min-width:140px"><option value="all">All products</option><option value="visible">Visible only</option><option value="hidden">Hidden only</option></select>
+          <select class="input search" id="productSeoFilter"><option value="">All SEO fields</option><option value="missingTitle">Missing SEO title</option><option value="missingDescription">Missing meta description</option><option value="missingAlt">Missing alt text</option><option value="missingShort">Missing short description</option><option value="duplicateTitle">Duplicate SEO title</option><option value="duplicateSlug">Duplicate slug</option></select>
+          <button class="btn" type="button" id="exportSeoCsv">Export SEO CSV</button>
           <button class="btn primary" data-open="product"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add product</button>
         </div>
       </div>
@@ -481,17 +484,36 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
 
     <!-- Content / Pages -->
     <section data-section="content" hidden>
-      <div class="top">
-        <div><h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>Content &amp; Pages</h1><p>Edit the text shown on the About, Delivery, Terms and Privacy pages.</p></div>
-        <div class="row"><button class="btn primary" id="saveContentBtn">Save pages</button></div>
-      </div>
-      <div class="note"><b>Saved, but not live on the pages yet.</b> This text is stored in the store settings (D1, via the existing builder-settings endpoint). The public About / Delivery / Terms / Privacy pages do not read these keys yet — the storefront must be wired to them before the text appears live. Nothing here is hardcoded into the pages.</div>
+      <div class="top"><div><h1>Content &amp; Pages</h1><p>Edit gift guides and store information.</p></div>
+        <div class="row"><button class="btn primary" id="saveContentBtn">Save page</button></div></div>
       <div class="card"><div class="form">
-        <label class="full">About page<textarea class="input" id="content_pageAbout" rows="4"></textarea></label>
-        <label class="full">Delivery &amp; returns page<textarea class="input" id="content_pageDelivery" rows="4"></textarea></label>
-        <label class="full">Terms page<textarea class="input" id="content_pageTerms" rows="4"></textarea></label>
-        <label class="full">Privacy page<textarea class="input" id="content_pagePrivacy" rows="4"></textarea></label>
+        <label class="full">Page<select class="input" id="contentPageSelect"></select></label>
+        <label>Page title<input class="input" id="pageTitle"></label>
+        <label>URL slug<input class="input" id="pageSlug" placeholder="Leave empty to keep original URL"></label>
+        <label>SEO title<input class="input" id="pageSeoTitle" maxlength="200"><span class="hint" id="pageTitleCount"></span></label>
+        <label>Meta description<textarea class="input" id="pageMeta" maxlength="500"></textarea><span class="hint" id="pageMetaCount"></span></label>
+        <label>Publish status<select class="input" id="pageStatus"><option value="published">Published</option><option value="draft">Draft</option></select></label>
+        <label>Search indexing<select class="input" id="pageIndex"><option value="index">Index</option><option value="noindex">Noindex</option></select></label>
+        <label>Hero image URL<input class="input" id="pageHero"></label>
+        <label>Hero image alt text<input class="input" id="pageAlt"></label>
+        <label class="full">Page content<textarea class="input" id="pageBody" rows="10"></textarea><span class="hint">Leave empty to retain the original page. Use ## for headings and - for bullet lines. Separate paragraphs with a blank line.</span></label>
+        <label class="full">Product SKUs, separated by commas<input class="input" id="pageProducts"></label>
+        <label class="full">FAQs<textarea class="input" id="pageFaqs" rows="4" placeholder="Question | Answer"></textarea></label>
+        <label class="full">Google preview<strong id="pagePreviewTitle"></strong><span id="pagePreviewDesc"></span></label>
       </div></div>
+    </section>
+
+    <section data-section="seo-settings" hidden>
+      <div class="top"><div><h1>SEO Settings</h1><p>Store defaults for search previews and verification.</p></div></div>
+      <form class="card" id="storeSeoForm"><div class="form">
+        <label>Product title template<input class="input" name="product_title_template" placeholder="{product} | GiftWALA Pakistan"></label>
+        <label>Category title template<input class="input" name="category_title_template" placeholder="{category} | GiftWALA"></label>
+        <label class="full">Default meta description<textarea class="input" name="default_meta_description"></textarea></label>
+        <label class="full">Default social image URL<input class="input" name="og_image"></label>
+        <label>Google verification value<input class="input" name="google_verification"></label>
+        <label>Bing verification value<input class="input" name="bing_verification"></label>
+      </div><p><a href="/sitemap.xml" target="_blank">View sitemap</a> | <a href="/robots.txt" target="_blank">View robots.txt</a></p>
+      <button class="btn primary" type="submit">Save SEO settings</button></form>
     </section>
 
     <!-- Homepage settings (builder settings) -->
@@ -655,6 +677,8 @@ async function loadAll(){
     state.couponEnabled = !/404/.test(e.message);
   }
   renderAll();
+  loadSeoAudit();
+  loadStoreSeo();
 }
 
 function renderAll(){
@@ -797,11 +821,16 @@ async function saveOrderDetails(){
 }
 
 /* ---------- Products ---------- */
+let productSeoAudit = {};
+async function loadSeoAudit(){
+  try { productSeoAudit = await api('/api/admin/seo-audit',{auth:true}); renderProducts(); } catch {}
+}
 function renderProducts(){
   const q = $('productSearch').value.trim().toLowerCase();
   const cat = $('productCat').value;
   const hid = state.bulkHidden || 'all';
-  const rows = state.products.filter(p => (!cat || p.category === cat)
+  const seoFilter = $('productSeoFilter').value;
+  const rows = state.products.filter(p => (!seoFilter || productSeoAudit[p.id]?.[seoFilter]) && (!cat || p.category === cat)
     && (hid === 'all' || (hid === 'hidden' ? p.hidden : !p.hidden))
     && (!q || p.name.toLowerCase().includes(q) || String(p.sku || '').toLowerCase().includes(q)));
   $('productRows').innerHTML = rows.map(p => `
@@ -1018,7 +1047,7 @@ function renderSeoFields(type, fields = {}){
     ['slug','URL slug',180], ['canonical_url','Canonical URL override',1000], ['tags','Tags / keywords',1000],
     ['og_title','Social title',200], ['og_description','Social description',500],
     ['og_image','Social image URL',1000], ['alt_text','Main image alt text',300],
-    ...(type === 'product' ? [['short_description','Short description',500],['key_features','Key features',3000],
+    ...(type === 'product' ? [['short_description','Short description',500],['image_details','Image alt and caption per line (alt | caption)',6000],['key_features','Key features',3000],
       ['specifications','Specifications',3000],['brand','Brand',100],['occasions','Occasions',500],
       ['recipient','Recipient',500],['related_products','Related product SKUs',1000]]
       : [['intro','Top intro',5000],['bottom_content','Bottom content',10000],['banner_image','Banner image URL',1000],
@@ -1049,7 +1078,7 @@ function renderSeoFields(type, fields = {}){
   const updatePreview = () => {
     const form = $(type + 'Form');
     const name = form.elements.namedItem('name')?.value || 'GiftWALA';
-    heading.textContent = 'Google preview � ' + (grid.querySelector('[data-seo-field="seo_title"]').value || name + ' | GiftWALA');
+    heading.textContent = 'Google preview · ' + (grid.querySelector('[data-seo-field="seo_title"]').value || name + ' | GiftWALA');
     snippet.textContent = grid.querySelector('[data-seo-field="meta_description"]').value || form.elements.namedItem('description')?.value || '';
   };
   grid.addEventListener('input', updatePreview); updatePreview();
@@ -1282,14 +1311,58 @@ async function sendTestEmail(){
    Stored via the EXISTING /api/admin/builder-settings endpoint. The public
    pages do not read these keys yet — wiring the storefront is a TODO for
    the owner (see ADMIN-GUIDE.md). Nothing is hardcoded into the pages. */
-function renderPageContent(){
-  ['pageAbout','pageDelivery','pageTerms','pagePrivacy'].forEach(k => { const el = $('content_' + k); if (el) el.value = state.settings[k] || ''; });
+let storeSeoLoaded = false;
+async function loadStoreSeo(){
+  if (storeSeoLoaded) return;
+  try {
+    const values = await api('/api/admin/store-seo',{auth:true});
+    const form = $('storeSeoForm');
+    for (const el of form.elements) if (el.name) el.value = values[el.name] || '';
+    storeSeoLoaded = true;
+  } catch(e) { toast(e.message,true); }
+}
+let contentPages = [], selectedContentPage = '';
+const pageFields = {title:'pageTitle',slug:'pageSlug',seo_title:'pageSeoTitle',meta_description:'pageMeta',
+  status:'pageStatus',index_status:'pageIndex',hero_image:'pageHero',hero_alt:'pageAlt',
+  content:'pageBody',products:'pageProducts',faqs:'pageFaqs'};
+function showContentPage(file){
+  const page = contentPages.find(p => p.file === file);
+  if (!page) return;
+  selectedContentPage = file;
+  for (const [key,id] of Object.entries(pageFields)) {
+    const fallback = key === 'title' ? page.title : key === 'status' ? 'published' : key === 'index_status' ? 'index' : '';
+    $(id).value = page.meta[key] || fallback;
+  }
+  updatePagePreview();
+}
+function updatePagePreview(){
+  $('pageTitleCount').textContent = $('pageSeoTitle').value.length + ' characters';
+  $('pageMetaCount').textContent = $('pageMeta').value.length + ' characters';
+  $('pagePreviewTitle').textContent = $('pageSeoTitle').value || $('pageTitle').value + ' | GiftWALA';
+  $('pagePreviewDesc').textContent = $('pageMeta').value;
+}
+async function renderPageContent(){
+  if (contentPages.length) return;
+  try {
+    contentPages = await api('/api/admin/content-pages',{auth:true});
+    const select = $('contentPageSelect');
+    select.replaceChildren(...contentPages.map(p => new Option(p.title,p.file)));
+    select.onchange = () => showContentPage(select.value);
+    for (const id of Object.values(pageFields)) $(id).addEventListener('input',updatePagePreview);
+    showContentPage(select.value);
+  } catch(e) { toast(e.message,true); }
 }
 async function savePageContent(){
-  const body = {};
-  ['pageAbout','pageDelivery','pageTerms','pagePrivacy'].forEach(k => { body[k] = $('content_' + k).value; });
-  try { await api('/api/admin/builder-settings', {method:'PATCH', body, auth:true}); Object.assign(state.settings, body); toast('Page text saved (stored — pages must be wired to show it, see note above)'); }
-  catch (e) { toast(e.message, true); }
+  if (!selectedContentPage) return;
+  const body = {file:selectedContentPage};
+  for (const [key,id] of Object.entries(pageFields)) body[key] = $(id).value.trim();
+  $('saveContentBtn').disabled = true;
+  try {
+    await api('/api/admin/content-pages',{method:'PATCH',body,auth:true});
+    contentPages = await api('/api/admin/content-pages',{auth:true});
+    showContentPage(selectedContentPage); toast('Page saved');
+  } catch(e) { toast(e.message,true); }
+  finally { $('saveContentBtn').disabled = false; }
 }
 
 /* ---------- Media gallery ---------- */
@@ -1573,6 +1646,22 @@ if($('bookCourierBtn')) $('bookCourierBtn').addEventListener('click', bookCourie
 if($('bookAllCourierBtn')) $('bookAllCourierBtn').addEventListener('click', bookAllVerified);
 if($('printSlipBtn')) $('printSlipBtn').addEventListener('click', printCourierSlip);
 if($('editOrderBtn')) $('editOrderBtn').addEventListener('click', editOrderDetails);
+$('exportSeoCsv').addEventListener('click', async () => {
+  try {
+    const rows = await api('/api/admin/seo-export',{auth:true});
+    const columns = ['name','sku','slug','seo_title','meta_description','tags','alt_text','description','price','stock'];
+    const quote = value => {
+      let text = String(value ?? '');
+      if (/^[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g,'""') + '"';
+    };
+    const csv = [columns.join(','),...rows.map(row => columns.map(c=>quote(row[c])).join(','))].join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+    const a = document.createElement('a'); a.href=url; a.download='giftwala-seo.csv'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch(e) { toast(e.message,true); }
+});
+$('productSeoFilter').addEventListener('change',renderProducts);
 $('productSearch').addEventListener('input', renderProducts);
 $('productCat').addEventListener('change', renderProducts);
 $('productHidden').addEventListener('change', e => { state.bulkHidden = e.target.value; renderProducts(); });
@@ -1584,7 +1673,14 @@ $('customerSearch').addEventListener('input', renderCustomers);
 $('couponSaveBtn').addEventListener('click', createCoupon);
 $('sendTestEmailBtn').addEventListener('click', sendTestEmail);
 $('saveDeliveryBtn').addEventListener('click', saveDeliverySettings);
-$('saveContentBtn').addEventListener('click', savePageContent);
+$('storeSeoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/store-seo',{method:'PATCH',body:Object.fromEntries(new FormData(e.target)),auth:true});
+      toast('SEO settings saved');
+    } catch(err) { toast(err.message,true); }
+  });
+  $('saveContentBtn').addEventListener('click', savePageContent);
 $('productForm').addEventListener('submit', saveProduct);
 $('categoryForm').addEventListener('submit', saveCategory);
 $('newCategoryBtn').addEventListener('click', () => openCategoryModal(null));

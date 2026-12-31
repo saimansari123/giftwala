@@ -291,6 +291,16 @@ async function readSeo(env, type, id) {
 function productSlug(row, meta = {}) {
   return meta.slug || ((seoSlug(row.name) || 'gift') + '-' + (seoSlug(row.sku) || row.id));
 }
+function formatSeoTitle(template, values, fallback) {
+  if (!template) return fallback;
+  return String(template).replace(/\{(product|category|title)\}/g, (_,key) => values[key] || '').replace(/\s+/g,' ').trim();
+}
+async function storeSeo(env) { return readSeo(env,'store','settings'); }
+function verificationTags(html, settings) {
+  const tags = [['google-site-verification',settings.google_verification],['msvalidate.01',settings.bing_verification]]
+    .filter(([,v]) => v).map(([name,v]) => `<meta name="${name}" content="${emailEsc(v)}">`).join('');
+  return tags ? html.replace('</head>', () => tags + '</head>') : html;
+}
 async function productSeoIndex(env) {
   const [products, settings] = await Promise.all([
     env.DB.prepare('SELECT id,sku,name FROM products WHERE COALESCE(hidden,0)=0').all(),
@@ -354,6 +364,69 @@ function setSeoHead(html, title, description, canonical) {
     .replace(/<meta property="og:url"[^>]*>/i, () => `<meta property="og:url" content="${emailEsc(canonical)}">`)
     .replace(/<link rel="canonical"[^>]*>/gi, '')
     .replace(/<\/head>/i, () => `<link rel="canonical" href="${emailEsc(canonical)}">\n</head>`);
+}
+
+// Existing pages remain unchanged until an editor saves an override.
+const CONTENT_PAGES = [
+  ['birthday-gifts-pakistan.html','Birthday Gifts in Pakistan'],
+  ['anniversary-gifts-pakistan.html','Anniversary Gifts in Pakistan'],
+  ['nikkah-gifts-pakistan.html','Nikkah Gifts in Pakistan'],
+  ['gifts-for-her.html','Gifts for Her'], ['gifts-for-him.html','Gifts for Him'],
+  ['eid-gifts-pakistan.html','Eid Gifts in Pakistan'],
+  ['about.html','About GiftWALA'], ['delivery-returns.html','Delivery & Returns'],
+  ['terms.html','Terms'], ['privacy.html','Privacy'], ['faq.html','FAQs']
+];
+async function pageSettings(env) {
+  const {results=[]} = await env.DB.prepare("SELECT key,value FROM builder_settings WHERE key LIKE 'seo:page:%'").all();
+  const map = new Map(results.map(r => { try { return [r.key.slice(9),JSON.parse(r.value)]; } catch { return [r.key.slice(9),{}]; } }));
+  return CONTENT_PAGES.map(([file,title]) => ({file,title,meta:map.get(file) || {}}));
+}
+function pagePath(page) { return page.meta.slug ? '/pages/' + page.meta.slug : '/' + page.file; }
+function contentParagraphs(value) {
+  return String(value || '').split(/\n\s*\n/).filter(Boolean).map(block => {
+    const text = block.trim();
+    if (text.startsWith('## ')) return '<h2>' + emailEsc(text.slice(3)) + '</h2>';
+    if (text.split('\n').every(line => line.startsWith('- ')))
+      return '<ul>' + text.split('\n').map(line => '<li>'+emailEsc(line.slice(2))+'</li>').join('') + '</ul>';
+    return '<p>' + emailEsc(text).replace(/\n/g,'<br>') + '</p>';
+  }).join('');
+}
+async function serveContentPage(req, env, url, page) {
+  const meta = page.meta;
+  if (meta.status === 'draft') return seoUnavailable('Page not found', req.method);
+  const path = pagePath(page);
+  if (url.pathname !== path) return seoRedirect(new URL(path + url.search, STORE_ORIGIN));
+  const asset = await env.ASSETS.fetch(new Request(new URL('/' + page.file.replace(/\.html$/, ''), url)));
+  if (!asset.ok && page.file !== 'eid-gifts-pakistan.html') return seoUnavailable('Page unavailable', req.method, 503);
+  const title = meta.title || page.title;
+  const canonical = STORE_ORIGIN + path;
+  let html = asset.ok ? await asset.text() : '<!doctype html><html lang="en"><head><title>GiftWALA</title><meta name="description" content=""><meta property="og:title" content=""><meta property="og:description" content=""><meta property="og:url" content=""></head><body><main class="page-shell"></main></body></html>';
+  const originalDescription = html.match(/<meta name="description" content="([^"]*)"/i)?.[1];
+  html = setSeoHead(html, meta.seo_title || title + ' | GiftWALA', meta.meta_description || originalDescription || title + ' from GiftWALA Pakistan.', canonical);
+  if (meta.title) html = html.replace(/<h1[^>]*>[\s\S]*?<\/h1>/i, () => '<h1>' + emailEsc(title) + '</h1>');
+  if (meta.content || meta.products || meta.faqs || !asset.ok) {
+    let cards = '';
+    const skus = String(meta.products || '').split(',').map(x=>x.trim()).filter(Boolean);
+    if (skus.length) {
+      const index = await productSeoIndex(env);
+      const chosen = skus.map(sku => index.find(p => p.sku === sku)).filter(Boolean);
+      for (const p of chosen) {
+        const row = await env.DB.prepare('SELECT * FROM products WHERE id=?').bind(p.id).first();
+        if (row) cards += categoryProductCards([row],new Map([[p.id,p.meta]]));
+      }
+    }
+    const hero = meta.hero_image ? `<img src="${emailEsc(meta.hero_image)}" alt="${emailEsc(meta.hero_alt || title)}" loading="lazy">` : '';
+    const main = `<main class="page-shell"><h1>${emailEsc(title)}</h1>${hero}${contentParagraphs(meta.content)}<div class="page-grid">${cards}</div></main>`;
+    html = html.replace(/<main\b[^>]*>[\s\S]*?<\/main>/i, () => main);
+    html = html.replace(/<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi, '');
+    html = html.replace('</head>', () => breadcrumb([['Home',STORE_ORIGIN+'/'],[title,canonical]]) + '</head>');
+    // FAQ schema is regenerated alongside the visible questions.
+    html = html.replace('</main>', () => faqMarkup(meta.faqs) + '</main>');
+  }
+  html = verificationTags(socialOverrides(html,meta),await storeSeo(env));
+  html = injectMetaPixel(html,url.pathname);
+  if (meta.index_status === 'noindex') html = html.replace('</head>', '<meta name="robots" content="noindex,follow"></head>');
+  return seoHtml(html, req.method);
 }
 
 function faqContent(value) {
@@ -425,8 +498,9 @@ async function serveProductSeo(req, env, url) {
   if (!asset.ok) return seoUnavailable('Product page unavailable', req.method, 503);
 
   const product = productOut(row);
-  const title = meta.seo_title || `${product.name} | GiftWALA Pakistan`;
-  const description = meta.meta_description || (product.description || `Shop ${product.name} from GiftWALA in Pakistan.`).slice(0, 160);
+  const store = await storeSeo(env);
+  const title = meta.seo_title || formatSeoTitle(store.product_title_template, {product:product.name,category:product.category}, `${product.name} | GiftWALA Pakistan`);
+  const description = meta.meta_description || meta.short_description || (product.description || store.default_meta_description || `Shop ${product.name} from GiftWALA in Pakistan.`).slice(0, 160);
   const rawImage = product.cardImage || product.imageUrl;
   const image = rawImage ? new URL(rawImage, STORE_ORIGIN).href : '';
   const schema = {
@@ -462,24 +536,53 @@ async function serveProductSeo(req, env, url) {
   html = html.replace('</head>', () => '<style>html.gw-product-ready #seo-product-content{display:none}</style></head>');
   if (image) html = html.replace(/<meta property="og:image"[^>]*>/i, () => `<meta property="og:image" content="${emailEsc(image)}">`);
   html = html.replace(/<\/head>/i, () => `${jsonLd(schema)}${breadcrumb(trail)}</head>`);
-  const extras = listingDetails(meta) + faqMarkup(meta.faqs);
+  const imageDetails = String(meta.image_details || '').split('\n').map(line => {
+    const [alt,caption] = line.split('|'); return {alt:(alt || '').trim(),caption:(caption || '').trim()};
+  });
+  const imageConfig = JSON.stringify({main:meta.alt_text || product.name,name:product.name,images:imageDetails}).replace(/</g, String.fromCharCode(92) + 'u003c');
+  html = html.replace('</head>', () => `<script>window.GW_IMAGE_DETAILS=${imageConfig};
+  document.addEventListener('DOMContentLoaded',function(){
+    const apply=function(){
+      const cfg=window.GW_IMAGE_DETAILS;
+      document.querySelectorAll('.hero img,.thumb img').forEach(function(img){
+        const thumb=img.closest('.thumb'), i=thumb ? Number(thumb.dataset.i) : 0;
+        const d=cfg.images[i] || {};
+        img.alt=d.alt || (i===0 ? cfg.main : cfg.name);
+        if(d.caption) img.title=d.caption;
+      });
+    };
+    apply(); const app=document.getElementById('app');
+    if(app) new MutationObserver(apply).observe(app,{childList:true,subtree:true});
+  });</script></head>`);
+  let related = '';
+  if (meta.related_products) {
+    const skus = String(meta.related_products).split(',').map(s=>s.trim()).filter(Boolean).slice(0,12);
+    const chosen = index.filter(p => p.id !== row.id && skus.includes(p.sku));
+    for (const p of chosen) {
+      const r = await env.DB.prepare('SELECT * FROM products WHERE id=? AND COALESCE(hidden,0)=0').bind(p.id).first();
+      if (r) related += categoryProductCards([r],new Map([[p.id,p.meta]]));
+    }
+  }
+  const extras = listingDetails(meta) + faqMarkup(meta.faqs) +
+    (related ? '<section class="shell"><h2>Related gifts</h2><div class="page-grid">' + related + '</div></section>' : '');
   if (extras) html = html.replace(/<\/body>/i, () => extras + '</body>');
-  html = socialOverrides(html, meta);
+  html = verificationTags(socialOverrides(html, {...meta, og_image:meta.og_image || store.og_image}), store);
   return seoHtml(injectMetaPixel(injectSeoMeta(html, url.pathname), url.pathname), req.method);
 }
 
-function categoryProductCards(rows) {
+function categoryProductCards(rows, metadata = new Map()) {
   const money = value => 'Rs. ' + Number(value || 0).toLocaleString('en-PK');
   return rows.map(row => {
     const product = productOut(row);
+    const meta = metadata.get(row.id) || {};
     const sku = emailEsc(product.sku);
     const image = product.cardImage || product.imageUrl;
     const price = product.salePrice || product.price;
     const oldPrice = product.salePrice ? ` <del class="old-price">${money(product.price)}</del>` : '';
     const stock = product.stock > 0 ? '' : ' <span class="out-of-stock">Out of stock</span>';
     return `<article class="product-card" data-product-id="${sku}" data-sku="${sku}">
-        ${image ? `<div class="product-image"><img loading="lazy" width="640" height="640" src="${emailEsc(image)}" alt="${emailEsc(product.name)}"></div>` : ''}
-        <div class="product-info"><h3><a class="product-link" href="${productPath(product.sku)}">${emailEsc(product.name)}</a></h3><p>${emailEsc(product.description || 'Thoughtfully selected for you.')}</p><b class="price">${money(price)}${oldPrice}</b>${stock}</div>
+        ${image ? `<div class="product-image"><img loading="lazy" width="640" height="640" src="${emailEsc(image)}" alt="${emailEsc(meta.alt_text || product.name)}"></div>` : ''}
+        <div class="product-info"><h3><a class="product-link" href="${cleanProductPath(row,meta)}">${emailEsc(product.name)}</a></h3><p>${emailEsc(meta.short_description || product.description || 'Thoughtfully selected for you.')}</p><b class="price">${money(price)}${oldPrice}</b>${stock}</div>
     </article>`;
   }).join('\n');
 }
@@ -508,7 +611,7 @@ async function serveShopSeo(req, env, url) {
     return seoRedirect(destination);
   }
 
-  const [asset, products] = await Promise.all([
+  const [asset, products, seoProducts] = await Promise.all([
     env.ASSETS.fetch(new Request(new URL('/all-shop', url))),
     env.DB.prepare(`
       SELECT id, sku, name, description, price, sale_price, stock,
@@ -516,15 +619,17 @@ async function serveShopSeo(req, env, url) {
         CASE WHEN card_image_url <> '' THEN '/api/product-images/' || id || '/card' ELSE '' END AS card_image_url
       FROM products WHERE COALESCE(hidden,0)=0 AND TRIM(category)=? AND sku<>''
       ORDER BY featured DESC, created_at DESC, sku ASC
-    `).bind(category.name).all()
+    `).bind(category.name).all(),
+    productSeoIndex(env)
   ]);
   if (!asset.ok) return seoUnavailable('Shop page unavailable', req.method, 503);
   const rows = products.results || [];
   if (!rows.length) return seoUnavailable('Category not found', req.method);
 
-  const title = category.meta.seo_title || `${category.name} | Shop Online in Pakistan | GiftWALA`;
+  const store = await storeSeo(env);
+  const title = category.meta.seo_title || formatSeoTitle(store.category_title_template, {category:category.name}, `${category.name} | Shop Online in Pakistan | GiftWALA`);
   const content = category.meta.description || (await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind('categoryDescription:' + category.name).first())?.value;
-  const description = category.meta.meta_description || content || `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
+  const description = category.meta.meta_description || content || store.default_meta_description || `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
   const canonical = category.meta.canonical_url || STORE_ORIGIN + path;
   const name = emailEsc(category.name);
   const schema = jsonLd({
@@ -543,10 +648,12 @@ async function serveShopSeo(req, env, url) {
     .replace('<p id="category-desc"></p>', () => `<p id="category-desc">${emailEsc(category.meta.intro || content || description)}</p>`)
     .replace('<span id="product-count"></span>', () => `<span id="product-count">${rows.length}</span>`)
     .replace('<h1 id="page-title">', '<h1 id="page-title" style="display:none;">')
-    .replace('<p>Loading...</p>', () => categoryProductCards(rows));
+    .replace('<p>Loading...</p>', () => categoryProductCards(rows,new Map(seoProducts.map(p => [p.id,p.meta]))));
+  const banner = category.meta.banner_image ? `<img class="category-banner" src="${emailEsc(category.meta.banner_image)}" alt="${emailEsc(category.meta.banner_alt || category.name)}">` : '';
+  if (banner) html = html.replace('</header>', () => banner + '</header>');
   const extras = (category.meta.bottom_content ? `<section class="shell"><p>${emailEsc(category.meta.bottom_content)}</p></section>` : '') + faqMarkup(category.meta.faqs);
   if (extras) html = html.replace(/<\/body>/i, () => extras + '</body>');
-  html = socialOverrides(html, category.meta);
+  html = verificationTags(socialOverrides(html, {...category.meta, og_image:category.meta.og_image || store.og_image}), store);
   return seoHtml(category.meta.index_status === 'noindex' ? html.replace('</head>', '<meta name="robots" content="noindex,follow"></head>') : html, req.method);
 }
 
@@ -587,7 +694,7 @@ export default {
 
     // Static files — SECURITY (2026-11-25): same security headers as the API.
     if (url.pathname === '/robots.txt' && req.method === 'GET') {
-      return new Response('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin.html\nDisallow: /admin-panel\nDisallow: /admin-panel.html\nDisallow: /api/\nDisallow: /cart.html\nDisallow: /checkout.html\nDisallow: /wishlist.html\nSitemap: https://giftwalapk.store/sitemap-live.xml\n', {headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'public, max-age=3600'}});
+      return new Response('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin.html\nDisallow: /admin-panel\nDisallow: /admin-panel.html\nDisallow: /api/\nDisallow: /cart.html\nDisallow: /checkout.html\nDisallow: /wishlist.html\nSitemap: https://giftwalapk.store/sitemap.xml\n', {headers:{'Content-Type':'text/plain; charset=UTF-8','Cache-Control':'public, max-age=3600'}});
     }
     if (url.pathname === '/merchant-feed.xml' && req.method === 'GET') {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -606,14 +713,35 @@ export default {
       const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>GiftWALA Products</title><link>https://giftwalapk.store/</link><description>Personalised gifts in Pakistan</description>${items}</channel></rss>`;
       return new Response(xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'public, max-age=900',...SECURITY_HEADERS}});
     }
+    if ((req.method === 'GET' || req.method === 'HEAD') &&
+        (url.pathname.startsWith('/pages/') || CONTENT_PAGES.some(([file]) => url.pathname === '/' + file))) {
+      const pages = await pageSettings(env);
+      const page = pages.find(p => pagePath(p) === url.pathname || '/' + p.file === url.pathname || (p.meta.previous_slugs || []).some(slug => '/pages/' + slug === url.pathname));
+      if (!page) return seoUnavailable('Page not found', req.method);
+      // Preserve the original page and its metadata when no override exists.
+      if (!Object.keys(page.meta).length && page.file !== 'eid-gifts-pakistan.html') {
+        const asset = await env.ASSETS.fetch(new Request(new URL('/' + page.file.replace(/\.html$/, ''),url)));
+        if (!asset.ok) return withSecurityHeaders(asset);
+        const html = verificationTags(injectSeoMeta(await asset.text(),url.pathname),await storeSeo(env));
+        return seoHtml(injectMetaPixel(html,url.pathname),req.method);
+      }
+      try { return await serveContentPage(req,env,url,page); }
+      catch (e) { console.error('Content page rendering failed',e); return seoUnavailable('Page unavailable',req.method,503); }
+    }
+    if (url.pathname === '/sitemap-live.xml' && ['GET','HEAD'].includes(req.method))
+      return seoRedirect(new URL('/sitemap.xml', STORE_ORIGIN));
     if ((url.pathname === '/sitemap.xml' || url.pathname === '/sitemap-live.xml') && ['GET', 'HEAD'].includes(req.method)) {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
       const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html', 'gift-guides.html', 'gifts-for-him.html', 'gifts-for-her.html', 'personalised-gifts-pakistan.html', 'birthday-gifts-pakistan.html', 'anniversary-gifts-pakistan.html', 'nikkah-gifts-pakistan.html'];
-      const [products, categories] = await Promise.all([
+      const [products, categories, pages] = await Promise.all([
         productSeoIndex(env),
-        categorySeoIndex(env)
+        categorySeoIndex(env),
+        pageSettings(env)
       ]);
-      const urls = new Set(staticUrls.map(path => `${STORE_ORIGIN}/${path}`));
+      const contentFiles = new Set(CONTENT_PAGES.map(([file]) => file));
+      const urls = new Set(staticUrls.filter(path => !contentFiles.has(path)).map(path => `${STORE_ORIGIN}/${path}`));
+      for (const page of pages) if (page.meta.status !== 'draft' && page.meta.index_status !== 'noindex')
+        urls.add(STORE_ORIGIN + pagePath(page));
       for (const { name, meta } of categories) if (seoSlug(name) && meta.index_status !== 'noindex') urls.add(meta.canonical_url || STORE_ORIGIN + categorySeoPath(name, meta));
       for (const row of products) if (row.sku && row.meta.index_status !== 'noindex') urls.add(row.meta.canonical_url || STORE_ORIGIN + cleanProductPath(row, row.meta));
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...urls].map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
@@ -637,7 +765,7 @@ export default {
       if (req.method === 'GET' && contentType.includes('text/html') && !url.pathname.startsWith('/admin')) {
         const headers = new Headers(asset.headers);
         headers.set('cache-control', 'no-store');
-        return withSecurityHeaders(new Response(injectMetaPixel(injectSeoMeta(await asset.text(), url.pathname), url.pathname), {
+        return withSecurityHeaders(new Response(injectMetaPixel(verificationTags(injectSeoMeta(await asset.text(), url.pathname), await storeSeo(env)), url.pathname), {
           status: asset.status, statusText: asset.statusText, headers
         }));
       }
@@ -893,6 +1021,76 @@ export default {
         return json({ id, name, city, comment, rating, productId, productName, status: 'pending' }, 201);
       }
 
+      if (url.pathname === '/api/admin/seo-export' && req.method === 'GET') {
+        const [index, data] = await Promise.all([
+          productSeoIndex(env),
+          env.DB.prepare('SELECT id,price,sale_price,stock,description FROM products WHERE COALESCE(hidden,0)=0').all()
+        ]);
+        const rows = new Map((data.results || []).map(p => [p.id,p]));
+        return json(index.map(p => ({name:p.name,sku:p.sku,slug:productSlug(p,p.meta),
+          seo_title:p.meta.seo_title || '',meta_description:p.meta.meta_description || '',
+          tags:p.meta.tags || '',alt_text:p.meta.alt_text || '',description:rows.get(p.id)?.description || '',
+          price:rows.get(p.id)?.price || 0,stock:rows.get(p.id)?.stock || 0})));
+      }
+      if (url.pathname === '/api/admin/seo-audit' && req.method === 'GET') {
+        const products = await productSeoIndex(env);
+        const titles = new Map(), slugs = new Map();
+        for (const p of products) {
+          const title = String(p.meta.seo_title || '').toLowerCase();
+          const slug = productSlug(p,p.meta);
+          if (title) titles.set(title,(titles.get(title)||0)+1);
+          slugs.set(slug,(slugs.get(slug)||0)+1);
+        }
+        return json(Object.fromEntries(products.map(p => [p.id,{
+          missingTitle:!p.meta.seo_title, missingDescription:!p.meta.meta_description,
+          missingAlt:!p.meta.alt_text, missingShort:!p.meta.short_description,
+          duplicateTitle:!!p.meta.seo_title && titles.get(p.meta.seo_title.toLowerCase())>1,
+          duplicateSlug:slugs.get(productSlug(p,p.meta))>1
+        }])));
+      }
+
+      if (url.pathname === '/api/admin/store-seo' && ['GET','PATCH'].includes(req.method)) {
+        const check = await admin(req,env);
+        if (check) return check;
+        if (req.method === 'GET') return json(await storeSeo(env));
+        const input = asObject(await body(req));
+        if (!input) return json({message:'Invalid settings'},400);
+        const fields = {};
+        for (const key of ['product_title_template','category_title_template','default_meta_description',
+          'og_image','google_verification','bing_verification'])
+          fields[key] = String(input[key] || '').trim().slice(0,1000);
+        await env.DB.prepare('INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          .bind(seoKey('store','settings'),JSON.stringify(fields)).run();
+        return json({ok:true});
+      }
+
+      if (url.pathname === '/api/admin/content-pages' && ['GET','PATCH'].includes(req.method)) {
+        const check = await admin(req,env);
+        if (check) return check;
+        const pages = await pageSettings(env);
+        if (req.method === 'GET') return json(pages);
+        const input = asObject(await body(req));
+        const page = pages.find(p => p.file === input?.file);
+        if (!page) return json({message:'Page not found'},404);
+        const slug = String(input.slug || '').trim();
+        if (slug && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 150))
+          return json({message:'Invalid page slug'},400);
+        if (slug && pages.some(p => p.file !== page.file && p.meta.slug === slug))
+          return json({message:'Page slug already used'},409);
+        const meta = {};
+        for (const [key,max] of Object.entries({title:200,seo_title:200,meta_description:500,slug:150,
+          content:30000,hero_image:1000,hero_alt:300,products:3000,faqs:6000,og_title:200,og_description:500,og_image:1000}))
+          meta[key] = String(input[key] || '').trim().slice(0,max);
+        meta.previous_slugs = [...new Set([...(page.meta.previous_slugs || []), ...(page.meta.slug && page.meta.slug !== slug ? [page.meta.slug] : [])])].filter(s => s !== slug);
+        if (slug && pages.some(p => p.file !== page.file && (p.meta.previous_slugs || []).includes(slug)))
+          return json({message:'Page slug was previously used'},409);
+        meta.status = input.status === 'draft' ? 'draft' : 'published';
+        meta.index_status = input.index_status === 'noindex' ? 'noindex' : 'index';
+        await env.DB.prepare('INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          .bind('seo:page:' + page.file,JSON.stringify(meta)).run();
+        return json({ok:true});
+      }
+
       // SEO editor metadata for products and categories.
       if (url.pathname === '/api/admin/seo-fields' && ['GET', 'PATCH'].includes(req.method)) {
         const check = await admin(req, env);
@@ -921,7 +1119,7 @@ export default {
           return json({ message: 'This URL slug is already in use' }, 409);
         const fields = {};
         for (const [key, max] of Object.entries({seo_title: 200, meta_description: 500, tags: 1000,
-          og_title: 200, og_description: 500, og_image: 1000, alt_text: 300, short_description: 500,
+          og_title: 200, og_description: 500, og_image: 1000, alt_text: 300, image_details: 6000, short_description: 500,
           key_features: 3000, specifications: 3000, faqs: 6000, brand: 100, occasions: 500,
           recipient: 500, related_products: 1000, description: 10000, intro: 5000, bottom_content: 10000,
           banner_image: 1000, banner_alt: 300, card_alt: 300})) {
