@@ -523,6 +523,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
       <label>Stock<input class="input" name="stock" type="number" min="0" step="1" required></label>
       <label>Available sizes / options<input class="input" name="sizes" placeholder="S, M, L, XL"><span class="hint">Enter comma-separated options, e.g. S, M, L, XL. Leave empty to hide the selector.</span></label>
       <label class="full">Description<textarea class="input" name="description"></textarea></label>
+      <div class="full" id="productSeoFields"></div>
       <label class="full">Product Card Image<input class="input" type="file" id="pCardImage" accept="image/png,image/jpeg,image/webp">
         <span class="hint">This image shows on product cards. Recommended 300 × 300 px. PNG, JPG or WEBP, up to 7MB.</span>
         <div class="imgs" id="pCardImgList"></div></label>
@@ -546,6 +547,7 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
     <div class="form">
       <label class="full">Name<input class="input" name="name" required><span class="hint">Renaming also moves every product in this category to the new name</span></label>
       <label class="full">Description<textarea class="input" name="description"></textarea></label>
+      <div class="full" id="categorySeoFields"></div>
       <label class="full">Card image<input class="input" type="file" id="cImage" accept="image/png,image/jpeg,image/webp"><span class="hint">Recommended 148 × 125 px. Up to 7MB.</span>
         <div class="imgs" id="cImgList"></div></label>
     </div>
@@ -942,6 +944,7 @@ async function openProductModal(id){
     if (sizesField) sizesField.value = parseSizeList(p.sizes).join(', ');
     f.description.value = p.description || '';
   }
+  await loadSeoFields("product", p?.id || null);
   renderProductImages();
   renderProductCardImage();
   $('productErr').textContent = '';
@@ -991,16 +994,76 @@ async function saveProduct(e){
   };
   btn.disabled = true; $('productErr').textContent = '';
   try {
+    let savedId = state.editingProduct?.id;
     if (state.editingProduct){
       await api('/api/products/' + encodeURIComponent(state.editingProduct.id), {method:'PATCH', body, auth:true});
     } else {
-      await api('/api/products', {method:'POST', body, auth:true});
+      const created = await api('/api/products', {method:'POST', body, auth:true});
+      savedId = created.id;
+      state.editingProduct = {id:savedId};
     }
+    await saveSeoFields('product', savedId);
     $('productModal').hidden = true;
     await loadAll();
     toast('Product saved');
   } catch (err) { $('productErr').textContent = err.message; }
   finally { btn.disabled = false; }
+}
+
+// Shared SEO editor. Empty overrides use the storefront defaults.
+function renderSeoFields(type, fields = {}){
+  const root = $(type + 'SeoFields');
+  const definitions = [
+    ['seo_title','SEO title',200], ['meta_description','Meta description',500],
+    ['slug','URL slug',180], ['canonical_url','Canonical URL override',1000], ['tags','Tags / keywords',1000],
+    ['og_title','Social title',200], ['og_description','Social description',500],
+    ['og_image','Social image URL',1000], ['alt_text','Main image alt text',300],
+    ...(type === 'product' ? [['short_description','Short description',500],['key_features','Key features',3000],
+      ['specifications','Specifications',3000],['brand','Brand',100],['occasions','Occasions',500],
+      ['recipient','Recipient',500],['related_products','Related product SKUs',1000]]
+      : [['intro','Top intro',5000],['bottom_content','Bottom content',10000],['banner_image','Banner image URL',1000],
+         ['banner_alt','Banner alt text',300],['card_alt','Card image alt text',300]]),
+    ['faqs','FAQs (one question | answer per line)',6000]
+  ];
+  root.innerHTML = '<details><summary>SEO and listing fields</summary><div class="form"></div></details>';
+  const grid = root.querySelector('.form');
+  for (const [key, label, max] of definitions){
+    const wrap = document.createElement('label'); wrap.textContent = label;
+    const input = document.createElement(max > 500 ? 'textarea' : 'input');
+    input.className = 'input'; input.dataset.seoField = key; input.maxLength = max; input.value = fields[key] || '';
+    wrap.append(input);
+    if (key === 'seo_title' || key === 'meta_description'){
+      const count = document.createElement('span'); count.className = 'hint';
+      const update = () => count.textContent = input.value.length + ' characters';
+      input.addEventListener('input', update); update(); wrap.append(count);
+    }
+    grid.append(wrap);
+  }
+  const label = document.createElement('label'); label.textContent = 'Search indexing';
+  const select = document.createElement('select'); select.className = 'input'; select.dataset.seoField = 'index_status';
+  for (const value of ['index','noindex']) select.add(new Option(value, value));
+  select.value = fields.index_status || 'index'; label.append(select); grid.append(label);
+  const preview = document.createElement('div'); preview.className = 'full';
+  const heading = document.createElement('strong'), snippet = document.createElement('p');
+  preview.append(heading, snippet); grid.append(preview);
+  const updatePreview = () => {
+    const form = $(type + 'Form');
+    const name = form.elements.namedItem('name')?.value || 'GiftWALA';
+    heading.textContent = 'Google preview � ' + (grid.querySelector('[data-seo-field="seo_title"]').value || name + ' | GiftWALA');
+    snippet.textContent = grid.querySelector('[data-seo-field="meta_description"]').value || form.elements.namedItem('description')?.value || '';
+  };
+  grid.addEventListener('input', updatePreview); updatePreview();
+}
+async function loadSeoFields(type, id){
+  renderSeoFields(type);
+  if (!id) return;
+  const fields = await api('/api/admin/seo-fields?type=' + type + '&id=' + encodeURIComponent(id), {auth:true});
+  renderSeoFields(type, fields);
+}
+async function saveSeoFields(type, id){
+  const fields = Object.fromEntries([...$(type + 'SeoFields').querySelectorAll('[data-seo-field]')]
+    .map(el => [el.dataset.seoField, el.value.trim()]));
+  await api('/api/admin/seo-fields', {method:'PATCH', body:{type,id,...fields}, auth:true});
 }
 
 /* ---------- Categories ---------- */
@@ -1017,8 +1080,9 @@ function renderCategories(){
     </div>`;
   }).join('') || '<div class="empty card">No categories yet.</div>';
 }
-function openCategoryModal(name){
+async function openCategoryModal(name){
   state.editingCategory = name || null;
+  await loadSeoFields('category', name || null);
   const f = $('categoryForm'); f.reset();
   $('cmTitle').textContent = name ? 'Edit category' : 'New category';
   f.name.value = name || '';
@@ -1046,10 +1110,13 @@ async function saveCategory(e){
   try {
     if (!state.editingCategory){
       await api('/api/categories', {method:'POST', body:{name}, auth:true});
+      state.editingCategory = name;
     } else if (state.editingCategory !== name){
       await api('/api/categories/by-name/' + encodeURIComponent(state.editingCategory), {method:'PATCH', body:{name}, auth:true});
+      state.editingCategory = name;
     }
     await api('/api/admin/category-settings', {method:'PATCH', body:{name, description, image: state.categoryImage, sizes}, auth:true});
+    await saveSeoFields('category', name);
     $('categoryModal').hidden = true;
     await loadAll();
     toast('Category saved');

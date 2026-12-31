@@ -17,6 +17,7 @@
 			"/product.html",
 			"/product",
 			"/product/",
+			"/product/*",
 			"/all-shop.html",
 			"/all-shop",
 			"/category/*",

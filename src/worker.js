@@ -32,7 +32,7 @@ fbq('init','${META_PIXEL_ID}');fbq('track','PageView');
 </script>
 <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1" /></noscript>
 <!-- End Meta Pixel Code -->`;
-const META_EVENTS = `<script id="giftwala-meta-events">(function(){if(!window.fbq)return;var sent={};function t(n,p){try{window.fbq('track',n,p||{})}catch(e){}}function items(){try{return JSON.parse(localStorage.getItem('giftwala_checkout_cart')||'[]')}catch(e){return []}}function total(list){return (list||items()).reduce(function(s,x){return s+Number(x.salePrice||x.price||0)*Number(x.qty||1)},0)}function productData(){var q=new URLSearchParams(location.search),sku=q.get('id')||q.get('sku')||'',name=(document.querySelector('.details h1,h1#pvName')||{}).textContent||'',priceText=(document.querySelector('.details .price,#pvNow')||{}).textContent||'',value=Number((priceText.match(/[0-9][0-9,]*/)||['0'])[0].replace(/,/g,''))||0;return {sku:sku,name:name.trim(),value:value}}function fireView(){if(sent.view)return;var p=productData();if(!p.sku)return;sent.view=1;t('ViewContent',{content_ids:[p.sku],content_name:p.name||p.sku,content_type:'product',value:p.value,currency:'PKR'})}function fireCheckout(){if(sent.checkout)return;var list=items();if(!list.length)return;sent.checkout=1;t('InitiateCheckout',{content_ids:list.map(function(x){return x.sku||x.id||''}).filter(Boolean),content_type:'product',value:total(list),currency:'PKR'})}document.addEventListener('DOMContentLoaded',function(){var path=location.pathname;if(path==='/product.html'){fireView()}if(path==='/checkout.html'){fireCheckout()}var mo=new MutationObserver(function(){if(path==='/product.html')fireView();if(path==='/checkout.html')fireCheckout()});mo.observe(document.documentElement,{childList:true,subtree:true,characterData:true})});document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#add,[data-add-to-cart],.mobile-add-cart');if(b&&!b.dataset.metaTracked){b.dataset.metaTracked='1';t('AddToCart',{content_type:'product',currency:'PKR'})}});var seen=false;new MutationObserver(function(){if(seen)return;if(document.querySelector('.order-success-modal,[id="coSuccess"]:not([hidden])')){seen=true;t('Purchase',{value:total(),currency:'PKR'})}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style']})})();</script>`;
+const META_EVENTS = `<script id="giftwala-meta-events">(function(){if(!window.fbq)return;var sent={};function t(n,p){try{window.fbq('track',n,p||{})}catch(e){}}function items(){try{return JSON.parse(localStorage.getItem('giftwala_checkout_cart')||'[]')}catch(e){return []}}function total(list){return (list||items()).reduce(function(s,x){return s+Number(x.salePrice||x.price||0)*Number(x.qty||1)},0)}function productData(){var q=new URLSearchParams(location.search),sku=window.GW_PRODUCT_SKU||q.get('id')||q.get('sku')||'',name=(document.querySelector('.details h1,h1#pvName')||{}).textContent||'',priceText=(document.querySelector('.details .price,#pvNow')||{}).textContent||'',value=Number((priceText.match(/[0-9][0-9,]*/)||['0'])[0].replace(/,/g,''))||0;return {sku:sku,name:name.trim(),value:value}}function fireView(){if(sent.view)return;var p=productData();if(!p.sku||!p.name||!p.value)return;sent.view=1;t('ViewContent',{content_ids:[p.sku],content_name:p.name||p.sku,content_type:'product',value:p.value,currency:'PKR'})}function fireCheckout(){if(sent.checkout)return;var list=items();if(!list.length)return;sent.checkout=1;t('InitiateCheckout',{content_ids:list.map(function(x){return x.sku||x.id||''}).filter(Boolean),content_type:'product',value:total(list),currency:'PKR'})}document.addEventListener('DOMContentLoaded',function(){var path=location.pathname;if(path==='/product.html'||path.indexOf('/product/')===0){fireView()}if(path==='/checkout.html'){fireCheckout()}var mo=new MutationObserver(function(){if(path==='/product.html'||path.indexOf('/product/')===0)fireView();if(path==='/checkout.html')fireCheckout()});mo.observe(document.documentElement,{childList:true,subtree:true,characterData:true})});document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#add,[data-add-to-cart],.mobile-add-cart');if(b&&!b.dataset.metaTracked){b.dataset.metaTracked='1';t('AddToCart',{content_type:'product',currency:'PKR'})}});var seen=false;new MutationObserver(function(){if(seen)return;if(document.querySelector('.order-success-modal,[id="coSuccess"]:not([hidden])')){seen=true;t('Purchase',{value:total(),currency:'PKR'})}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style']})})();</script>`;
 
 function injectMetaPixel(html, pathname = '/') {
   if (pathname.startsWith('/admin')) return html;
@@ -282,6 +282,39 @@ function getClientIP(req) {
 const STORE_ORIGIN = 'https://giftwalapk.store';
 const productPath = sku => '/product.html?id=' + encodeURIComponent(sku);
 const categoryPath = category => '/category/' + seoSlug(category);
+// Editable SEO metadata is stored alongside existing builder settings.
+const seoKey = (type, id) => 'seo:' + type + ':' + id;
+async function readSeo(env, type, id) {
+  const row = await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind(seoKey(type, id)).first();
+  try { return JSON.parse(row?.value || '{}'); } catch { return {}; }
+}
+function productSlug(row, meta = {}) {
+  return meta.slug || ((seoSlug(row.name) || 'gift') + '-' + (seoSlug(row.sku) || row.id));
+}
+async function productSeoIndex(env) {
+  const [products, settings] = await Promise.all([
+    env.DB.prepare('SELECT id,sku,name FROM products WHERE COALESCE(hidden,0)=0').all(),
+    env.DB.prepare("SELECT key,value FROM builder_settings WHERE key LIKE 'seo:product:%'").all()
+  ]);
+  const map = new Map((settings.results || []).map(r => {
+    try { return [r.key.slice('seo:product:'.length), JSON.parse(r.value)]; }
+    catch { return [r.key.slice('seo:product:'.length), {}]; }
+  }));
+  return (products.results || []).map(row => ({...row, meta: map.get(row.id) || {}}));
+}
+const cleanProductPath = (row, meta) => '/product/' + productSlug(row, meta);
+async function categorySeoIndex(env) {
+  const [cats, settings] = await Promise.all([
+    env.DB.prepare(visibleCategoriesSql).all(),
+    env.DB.prepare("SELECT key,value FROM builder_settings WHERE key LIKE 'seo:category:%'").all()
+  ]);
+  const map = new Map((settings.results || []).map(r => {
+    try { return [r.key.slice('seo:category:'.length), JSON.parse(r.value)]; }
+    catch { return [r.key.slice('seo:category:'.length), {}]; }
+  }));
+  return (cats.results || []).map(r => ({...r, meta: map.get(r.name) || {}}));
+}
+const categorySeoPath = (name, meta = {}) => '/category/' + (meta.slug || seoSlug(name));
 const visibleCategoriesSql = `SELECT DISTINCT TRIM(category) AS name FROM products
   WHERE COALESCE(hidden,0)=0 AND TRIM(category) <> '' AND sku <> '' ORDER BY name`;
 
@@ -323,6 +356,33 @@ function setSeoHead(html, title, description, canonical) {
     .replace(/<\/head>/i, () => `<link rel="canonical" href="${emailEsc(canonical)}">\n</head>`);
 }
 
+function faqContent(value) {
+  return String(value || '').split('\n').map(line => {
+    const cut = line.indexOf('|');
+    return cut > 0 ? {q: line.slice(0,cut).trim(), a: line.slice(cut+1).trim()} : null;
+  }).filter(x => x && x.q && x.a);
+}
+function faqMarkup(value) {
+  const items = faqContent(value);
+  if (!items.length) return '';
+  return '<section class="shell seo-faq"><h2>Frequently asked questions</h2>' +
+    items.map(({q,a}) => `<details><summary>${emailEsc(q)}</summary><p>${emailEsc(a)}</p></details>`).join('') + '</section>' +
+    jsonLd({'@context':'https://schema.org','@type':'FAQPage',mainEntity:items.map(({q,a}) =>
+      ({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))});
+}
+function listingDetails(meta) {
+  return [['Key features',meta.key_features],['Specifications',meta.specifications]].filter(([,v]) => v)
+    .map(([label,v]) => `<section class="shell"><h2>${label}</h2><ul>${String(v).split('\n').filter(Boolean).map(x => '<li>'+emailEsc(x)+'</li>').join('')}</ul></section>`).join('');
+}
+function socialOverrides(html, meta) {
+  const values = [['og:title',meta.og_title],['og:description',meta.og_description],['og:image',meta.og_image]];
+  for (const [property,value] of values) if (value) {
+    const pattern = new RegExp('<meta property="' + property + '"[^>]*>', 'i');
+    html = html.replace(pattern, () => `<meta property="${property}" content="${emailEsc(value)}">`);
+  }
+  return html;
+}
+
 function breadcrumb(items) {
   return jsonLd({
     '@context': 'https://schema.org',
@@ -334,23 +394,27 @@ function breadcrumb(items) {
 }
 
 async function serveProductSeo(req, env, url) {
+  const cleanSlug = url.pathname.startsWith('/product/') ? url.pathname.slice('/product/'.length).replace(/\/$/, '') : '';
   const key = url.searchParams.get('id') || url.searchParams.get('sku');
-  if (!key) return seoUnavailable('Product not found', req.method);
+  const index = await productSeoIndex(env);
+  const entry = cleanSlug
+    ? index.find(r => productSlug(r, r.meta) === cleanSlug || (r.meta.previous_slugs || []).includes(cleanSlug))
+    : index.find(r => r.sku === key || r.id === key);
+  if (!entry || entry.meta.index_status === 'noindex' && !cleanSlug && !key) return seoUnavailable('Product not found', req.method);
   const row = await env.DB.prepare(`
     SELECT id, sku, name, description, price, sale_price, stock, category,
       CASE WHEN image_url LIKE 'data:image/%' THEN '/api/product-images/' || id ELSE image_url END AS image_url,
       CASE WHEN card_image_url <> '' THEN '/api/product-images/' || id || '/card' ELSE '' END AS card_image_url
-    FROM products WHERE (sku=? OR id=?) AND COALESCE(hidden,0)=0
-    ORDER BY CASE WHEN sku=? THEN 0 ELSE 1 END LIMIT 1
-  `).bind(key, key, key).first();
-  if (!row?.sku) return seoUnavailable('Product not found', req.method);
-
-  const canonical = STORE_ORIGIN + productPath(row.sku);
-  if (url.pathname !== '/product.html' || url.searchParams.get('id') !== row.sku ||
-      url.searchParams.getAll('id').length > 1 || url.searchParams.has('sku')) {
-    const destination = new URL('/product.html', url);
+    FROM products WHERE id=? AND COALESCE(hidden,0)=0
+  `).bind(entry.id).first();
+  if (!row) return seoUnavailable('Product not found', req.method);
+  const meta = entry.meta;
+  const path = cleanProductPath(row, meta);
+  const canonical = meta.canonical_url || STORE_ORIGIN + path;
+  if (url.pathname !== path) {
+    const destination = new URL(path, STORE_ORIGIN);
     destination.search = url.search;
-    destination.searchParams.set('id', row.sku);
+    destination.searchParams.delete('id');
     destination.searchParams.delete('sku');
     return seoRedirect(destination);
   }
@@ -361,8 +425,8 @@ async function serveProductSeo(req, env, url) {
   if (!asset.ok) return seoUnavailable('Product page unavailable', req.method, 503);
 
   const product = productOut(row);
-  const title = `${product.name} — Personalised Gift in Pakistan | GiftWALA`;
-  const description = (product.description || `Shop ${product.name} from GiftWALA in Pakistan.`).slice(0, 160);
+  const title = meta.seo_title || `${product.name} | GiftWALA Pakistan`;
+  const description = meta.meta_description || (product.description || `Shop ${product.name} from GiftWALA in Pakistan.`).slice(0, 160);
   const rawImage = product.cardImage || product.imageUrl;
   const image = rawImage ? new URL(rawImage, STORE_ORIGIN).href : '';
   const schema = {
@@ -374,7 +438,7 @@ async function serveProductSeo(req, env, url) {
     category: product.category || 'Personalised Gifts',
     inLanguage: 'en-PK',
     mainEntityOfPage: canonical,
-    brand: { '@type': 'Brand', name: 'GiftWALA' },
+    brand: { '@type': 'Brand', name: meta.brand || 'GiftWALA' },
     offers: {
       '@type': 'Offer',
       url: canonical,
@@ -388,12 +452,19 @@ async function serveProductSeo(req, env, url) {
   if (image) schema.image = [image];
   const category = String(product.category || '').trim();
   const trail = [['Home', STORE_ORIGIN + '/']];
-  if (seoSlug(category)) trail.push([category, STORE_ORIGIN + categoryPath(category)]);
+  if (seoSlug(category)) { const cm = await readSeo(env, 'category', category); trail.push([category, STORE_ORIGIN + categorySeoPath(category, cm)]); }
   trail.push([product.name, canonical]);
 
   let html = setSeoHead(await asset.text(), title, description, canonical);
+  html = html.replace('</head>', () => `<script>window.GW_PRODUCT_SKU=${JSON.stringify(row.sku).replace(/</g, '\\u003c')};</script>${meta.index_status === 'noindex' ? '<meta name="robots" content="noindex,follow">' : ''}</head>`);
+  const visible = `<section class="shell" id="seo-product-content"><h1>${emailEsc(product.name)}</h1>${image ? `<img width="640" height="640" src="${emailEsc(image)}" alt="${emailEsc(meta.alt_text || product.name)}">` : ''}<p>${emailEsc(product.description || '')}</p><p>Rs. ${Number(product.salePrice || product.price).toLocaleString('en-PK')}</p></section>`;
+  html = html.replace('<body', () => '<body').replace(/(<body[^>]*>)/i, (_, tag) => tag + visible);
+  html = html.replace('</head>', () => '<style>html.gw-product-ready #seo-product-content{display:none}</style></head>');
   if (image) html = html.replace(/<meta property="og:image"[^>]*>/i, () => `<meta property="og:image" content="${emailEsc(image)}">`);
   html = html.replace(/<\/head>/i, () => `${jsonLd(schema)}${breadcrumb(trail)}</head>`);
+  const extras = listingDetails(meta) + faqMarkup(meta.faqs);
+  if (extras) html = html.replace(/<\/body>/i, () => extras + '</body>');
+  html = socialOverrides(html, meta);
   return seoHtml(injectMetaPixel(injectSeoMeta(html, url.pathname), url.pathname), req.method);
 }
 
@@ -423,13 +494,13 @@ async function serveShopSeo(req, env, url) {
     return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL('/all-shop', url), { method: req.method })));
   }
 
-  const { results = [] } = await env.DB.prepare(visibleCategoriesSql).all();
-  const category = results.find(({ name }) => isCategory
-    ? slug && seoSlug(name) === slug
+  const results = await categorySeoIndex(env);
+  const category = results.find(({ name, meta }) => isCategory
+    ? slug && (categorySeoPath(name, meta) === '/category/' + slug || (meta.previous_slugs || []).includes(slug))
     : name.toLowerCase() === legacyCategory.toLowerCase());
   if (!category || !seoSlug(category.name)) return seoUnavailable('Category not found', req.method);
 
-  const path = categoryPath(category.name);
+  const path = categorySeoPath(category.name, category.meta);
   if (url.pathname !== path || url.searchParams.has('category')) {
     const destination = new URL(path, url);
     destination.search = url.search;
@@ -451,9 +522,10 @@ async function serveShopSeo(req, env, url) {
   const rows = products.results || [];
   if (!rows.length) return seoUnavailable('Category not found', req.method);
 
-  const title = `${category.name} | Shop Online in Pakistan | GiftWALA`;
-  const description = `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
-  const canonical = STORE_ORIGIN + path;
+  const title = category.meta.seo_title || `${category.name} | Shop Online in Pakistan | GiftWALA`;
+  const content = category.meta.description || (await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind('categoryDescription:' + category.name).first())?.value;
+  const description = category.meta.meta_description || content || `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
+  const canonical = category.meta.canonical_url || STORE_ORIGIN + path;
   const name = emailEsc(category.name);
   const schema = jsonLd({
     '@context': 'https://schema.org', '@type': 'CollectionPage',
@@ -463,16 +535,19 @@ async function serveShopSeo(req, env, url) {
     ['Home', STORE_ORIGIN + '/'], ['All Shop', STORE_ORIGIN + '/all-shop.html'], [category.name, canonical]
   ]);
 
-  const html = setSeoHead(await asset.text(), title, description, canonical)
+  let html = setSeoHead(await asset.text(), title, description, canonical)
     .replace(/<script id="shop-collection-schema"[^>]*>[\s\S]*?<\/script>/i, () => schema + trail)
     .replace('<main class="all-shop">', () => `<main class="all-shop" data-category="${name}">`)
     .replace('id="category-header" style="display:none;"', 'id="category-header"')
     .replace('<h1 id="category-name"></h1>', () => `<h1 id="category-name">${name}</h1>`)
-    .replace('<p id="category-desc"></p>', () => `<p id="category-desc">${emailEsc(description)}</p>`)
+    .replace('<p id="category-desc"></p>', () => `<p id="category-desc">${emailEsc(category.meta.intro || content || description)}</p>`)
     .replace('<span id="product-count"></span>', () => `<span id="product-count">${rows.length}</span>`)
     .replace('<h1 id="page-title">', '<h1 id="page-title" style="display:none;">')
     .replace('<p>Loading...</p>', () => categoryProductCards(rows));
-  return seoHtml(html, req.method);
+  const extras = (category.meta.bottom_content ? `<section class="shell"><p>${emailEsc(category.meta.bottom_content)}</p></section>` : '') + faqMarkup(category.meta.faqs);
+  if (extras) html = html.replace(/<\/body>/i, () => extras + '</body>');
+  html = socialOverrides(html, category.meta);
+  return seoHtml(category.meta.index_status === 'noindex' ? html.replace('</head>', '<meta name="robots" content="noindex,follow"></head>') : html, req.method);
 }
 
 export default {
@@ -535,17 +610,17 @@ export default {
       const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
       const staticUrls = ['', 'all-shop.html', 'categories.html', 'how-it-works.html', 'about.html', 'contact.html', 'reviews.html', 'delivery-returns.html', 'terms.html', 'privacy.html', 'faq.html', 'gift-guides.html', 'gifts-for-him.html', 'gifts-for-her.html', 'personalised-gifts-pakistan.html', 'birthday-gifts-pakistan.html', 'anniversary-gifts-pakistan.html', 'nikkah-gifts-pakistan.html'];
       const [products, categories] = await Promise.all([
-        env.DB.prepare("SELECT sku FROM products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL ORDER BY created_at DESC").all(),
-        env.DB.prepare(visibleCategoriesSql).all()
+        productSeoIndex(env),
+        categorySeoIndex(env)
       ]);
       const urls = new Set(staticUrls.map(path => `${STORE_ORIGIN}/${path}`));
-      for (const { name } of categories.results || []) if (seoSlug(name)) urls.add(STORE_ORIGIN + categoryPath(name));
-      for (const { sku } of products.results || []) if (sku) urls.add(STORE_ORIGIN + productPath(sku));
+      for (const { name, meta } of categories) if (seoSlug(name) && meta.index_status !== 'noindex') urls.add(meta.canonical_url || STORE_ORIGIN + categorySeoPath(name, meta));
+      for (const row of products) if (row.sku && row.meta.index_status !== 'noindex') urls.add(row.meta.canonical_url || STORE_ORIGIN + cleanProductPath(row, row.meta));
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...urls].map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
       return new Response(req.method === 'HEAD' ? null : xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
     }
     if (req.method === 'GET' || req.method === 'HEAD') {
-      const isProduct = ['/product.html', '/product', '/product/'].includes(url.pathname);
+      const isProduct = ['/product.html', '/product', '/product/'].includes(url.pathname) || url.pathname.startsWith('/product/');
       const isShop = ['/all-shop.html', '/all-shop'].includes(url.pathname) || url.pathname.startsWith('/category/');
       if (isProduct || isShop) {
         try {
@@ -816,6 +891,56 @@ export default {
         }
 
         return json({ id, name, city, comment, rating, productId, productName, status: 'pending' }, 201);
+      }
+
+      // SEO editor metadata for products and categories.
+      if (url.pathname === '/api/admin/seo-fields' && ['GET', 'PATCH'].includes(req.method)) {
+        const check = await admin(req, env);
+        if (check) return check;
+        const input = req.method === 'PATCH' ? asObject(await body(req)) : null;
+        const type = input?.type || url.searchParams.get('type');
+        const id = input?.id || url.searchParams.get('id');
+        if (!['product', 'category'].includes(type) || !id || String(id).length > 200)
+          return json({ message: 'Product or category required' }, 400);
+        const record = type === 'product'
+          ? await env.DB.prepare('SELECT id,sku,name FROM products WHERE id=?').bind(id).first()
+          : await env.DB.prepare('SELECT name FROM categories WHERE name=? UNION SELECT DISTINCT category AS name FROM products WHERE category=? LIMIT 1').bind(id,id).first();
+        if (!record) return json({ message: 'Listing not found' }, 404);
+        const prior = await readSeo(env, type, id);
+        const fallback = type === 'product' ? productSlug(record) : seoSlug(record.name);
+        const oldSlug = prior.slug || fallback;
+        if (req.method === 'GET') return json({...prior, slug: oldSlug});
+        if (!input) return json({ message: 'Invalid fields' }, 400);
+        const slug = input.slug ? String(input.slug).trim() : oldSlug;
+        if (!/^[a-z0-9]+(?:-+[a-z0-9]+)*$/.test(slug) || slug.length > 180)
+          return json({ message: 'Use a lowercase URL slug with hyphens' }, 400);
+        const entries = type === 'product' ? await productSeoIndex(env) : await categorySeoIndex(env);
+        if (entries.some(r => (type === 'product' ? r.id !== id : r.name !== id) &&
+          ((type === 'product' ? productSlug(r, r.meta) : (r.meta.slug || seoSlug(r.name))) === slug ||
+           (r.meta.previous_slugs || []).includes(slug))))
+          return json({ message: 'This URL slug is already in use' }, 409);
+        const fields = {};
+        for (const [key, max] of Object.entries({seo_title: 200, meta_description: 500, tags: 1000,
+          og_title: 200, og_description: 500, og_image: 1000, alt_text: 300, short_description: 500,
+          key_features: 3000, specifications: 3000, faqs: 6000, brand: 100, occasions: 500,
+          recipient: 500, related_products: 1000, description: 10000, intro: 5000, bottom_content: 10000,
+          banner_image: 1000, banner_alt: 300, card_alt: 300})) {
+          fields[key] = String(input[key] ?? prior[key] ?? '').trim().slice(0, max);
+        }
+        const canonicalInput = String(input.canonical_url ?? prior.canonical_url ?? '').trim();
+        if (canonicalInput) {
+          let canonical;
+          try { canonical = new URL(canonicalInput, STORE_ORIGIN); } catch { return json({ message: 'Invalid canonical URL' }, 400); }
+          if (canonical.origin !== STORE_ORIGIN || !['/product/','/category/'].some(p => canonical.pathname.startsWith(p)) || canonical.search || canonical.hash)
+            return json({ message: 'Use a clean GiftWALA product or category URL' }, 400);
+          fields.canonical_url = canonical.href;
+        } else fields.canonical_url = '';
+        fields.slug = slug;
+        fields.index_status = input.index_status === 'noindex' ? 'noindex' : 'index';
+        fields.previous_slugs = [...new Set([...(prior.previous_slugs || []), ...(slug !== oldSlug ? [oldSlug] : [])])].filter(s => s !== slug);
+        await env.DB.prepare('INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          .bind(seoKey(type, id), JSON.stringify(fields)).run();
+        return json({ok: true, fields});
       }
 
       // Get category settings
@@ -1284,7 +1409,7 @@ export default {
             env.DB.prepare('INSERT INTO categories (id,name,created_at) SELECT ?,?,? WHERE changes()=0 AND EXISTS (SELECT 1 FROM products WHERE category=?)')
               .bind(crypto.randomUUID(),name,Date.now(),old),
             env.DB.prepare('UPDATE products SET category=? WHERE category=?').bind(name,old),
-            ...['categoryImage:', 'categoryDescription:'].map(prefix =>
+            ...['categoryImage:', 'categoryDescription:', 'categorySizes:', 'seo:category:'].map(prefix =>
               env.DB.prepare('UPDATE OR REPLACE builder_settings SET key=? WHERE key=?').bind(prefix + name,prefix + old)
             )
           ]);
