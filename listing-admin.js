@@ -25,6 +25,20 @@ function drawListingOptions(){
   summary.textContent='Variants and personalisation';details.append(summary);root.append(details);
   const grid=document.createElement('div');grid.className='form';details.append(grid);
   listingButton(grid,'Add variant',()=>listingDraft.variants.push({sku:'',price:0,stock:0,options:{},active:true}));
+  const product=state.editingProduct;
+  const sizes=product?parseSizeList(product.sizes):[];
+  if(sizes.length && !listingDraft.variants.length){
+    const hint=document.createElement('p');hint.className='full';
+    hint.textContent='Preview sizes as variants. Review stock per size before saving.';
+    grid.append(hint);
+    listingButton(grid,'Draft variants from sizes',()=>{
+      const stock=Number(product.stock)||0,base=Math.floor(stock/sizes.length),remainder=stock%sizes.length;
+      listingDraft.variants=sizes.map((size,i)=>({sku:product.sku+'-'+size.toUpperCase().replace(/[^A-Z0-9]+/g,'-'),
+        price:Number(product.salePrice||product.price),comparePrice:product.salePrice?Number(product.price):0,
+        stock:base+(i<remainder?1:0),image:product.imageUrl||'',options:{Size:size},active:true}));
+    });
+  }
+
   for(const v of listingDraft.variants){
     const row=document.createElement('div');row.className='full form';grid.append(row);
     listingInput(row,'Variant SKU',v.sku,x=>v.sku=x);
