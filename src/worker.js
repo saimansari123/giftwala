@@ -557,7 +557,7 @@ async function serveProductSeo(req, env, url) {
 
   let html = setSeoHead(await asset.text(), title, description, canonical);
   html = html.replace('</head>', () => `<script>window.GW_PRODUCT_SKU=${JSON.stringify(row.sku).replace(/</g, '\\u003c')};</script>${meta.index_status === 'noindex' ? '<meta name="robots" content="noindex,follow">' : ''}</head>`);
-  const visible = `<section class="shell" id="seo-product-content"><p><a href="/">Home</a> / <a href="/category/${seoSlug(category)}">${emailEsc(category)}</a></p><h1>${emailEsc(product.name)}</h1>${image ? `<img width="640" height="640" src="${emailEsc(image)}" alt="${emailEsc(meta.alt_text || product.name)}">` : ''}<p>${emailEsc(product.description || '')}</p><p>Rs.  ${Number(product.salePrice || product.price).toLocaleString('en-PK')}</p></section>${faqMarkup(meta.faqs)}`;
+  const visible = `<section class="shell" id="seo-product-content"><p><a href="/">Home</a> / <a href="/category/${seoSlug(category)}">${emailEsc(category)}</a></p><h1>${emailEsc(product.name)}</h1>${image ? `<img width="640" height="640" src="${emailEsc(image)}" alt="${emailEsc(meta.alt_text || product.name)}">` : ''}<p>${emailEsc(meta.short_description || product.description || '')}</p><p>Rs.  ${Number(product.salePrice || product.price).toLocaleString('en-PK')}</p></section>${faqMarkup(meta.faqs)}`;
   html = html.replace('<body', () => '<body').replace(/(<body[^>]*>)/i, (_, tag) => tag + visible);
   html = html.replace('</head>', () => '<style>html.gw-product-ready #seo-product-content{display:none}</style></head>');
   if (image) html = html.replace(/<meta property="og:image"[^>]*>/i, () => `<meta property="og:image" content="${emailEsc(image)}">`);
@@ -655,6 +655,7 @@ async function serveShopSeo(req, env, url) {
   const store = await storeSeo(env);
   const title = category.meta.seo_title || formatSeoTitle(store.category_title_template, {category:category.name}, `${category.name} | Shop Online in Pakistan | GiftWALA`);
   const content = category.meta.description ?? (await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind('categoryDescription:' + category.name).first())?.value;
+  const intro = category.meta.intro || '';
   const description = category.meta.meta_description || content || store.default_meta_description || `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
   const canonical = category.meta.canonical_url || STORE_ORIGIN + path;
   const name = emailEsc(category.name);
@@ -671,7 +672,8 @@ async function serveShopSeo(req, env, url) {
     .replace('<main class="all-shop">', () => `<main class="all-shop" data-category="${name}">`)
     .replace('id="category-header" style="display:none;"', 'id="category-header"')
     .replace('<h1 id="category-name"></h1>', () => `<h1 id="category-name">${name}</h1>`)
-    .replace('<p id="category-desc"></p>', () => `<p id="category-desc">${emailEsc(category.meta.intro || content || description)}</p>`)
+    .replace('<p id="category-desc"></p>', () => `<p id="category-desc">${emailEsc(intro || content || description)}</p>` +
+      (intro && content && intro !== content ? `<p class="category-description">${emailEsc(content)}</p>` : ''))
     .replace('<span id="product-count"></span>', () => `<span id="product-count">${rows.length}</span>`)
     .replace('<h1 id="page-title">', '<h1 id="page-title" style="display:none;">')
     .replace('<p>Loading...</p>', () => categoryProductCards(rows,new Map(seoProducts.map(p => [p.id,p.meta]))));
@@ -1205,9 +1207,9 @@ export default {
         if (slug && pages.some(p => p.file !== page.file && p.meta.slug === slug))
           return json({message:'Page slug already used'},409);
         const meta = {...page.meta};
-        for (const [key,max] of Object.entries({title:200,seo_title:200,meta_description:500,slug:150,
+        for (const [key,max] of Object.entries({title:200,seo_title:200,meta_description:500,slug:150, intro_content:10000,
           content:30000,hero_image:1000,hero_alt:300,products:3000,faqs:6000,og_title:200,og_description:500,og_image:1000}))
-          meta[key] = String(input[key] || '').trim().slice(0,max);
+          meta[key] = String(input[key] ?? meta[key] ?? '').trim().slice(0,max);
         meta.previous_slugs = [...new Set([...(page.meta.previous_slugs || []), ...(page.meta.slug && page.meta.slug !== slug ? [page.meta.slug] : [])])].filter(s => s !== slug);
         if (slug && pages.some(p => p.file !== page.file && (p.meta.previous_slugs || []).includes(slug)))
           return json({message:'Page slug was previously used'},409);
@@ -1245,7 +1247,8 @@ export default {
            (r.meta.previous_slugs || []).includes(slug))))
           return json({ message: 'This URL slug is already in use' }, 409);
         const fields = {...prior};
-        for (const [key, max] of Object.entries({seo_title: 200, meta_description: 500, tags: 1000,
+        for (const [key, max] of Object.entries({seo_title: 200, meta_description: 500, tags: 1000, focus_keyword:300,
+          whats_in_the_box:3000, delivery_returns_note:3000, personalisation_instructions:3000,
           og_title: 200, og_description: 500, og_image: 1000, alt_text: 300, image_details: 6000, short_description: 500,
           key_features: 3000, specifications: 3000, faqs: 6000, brand: 100, occasions: 500,
           recipient: 500, related_products: 1000, description: 10000, intro: 5000, bottom_content: 10000,
@@ -1281,7 +1284,13 @@ export default {
         const r = await env.DB.prepare(
           "SELECT key,value FROM builder_settings WHERE key LIKE 'categoryDescription:%'"
         ).all();
-        return json(Object.fromEntries(r.results.map(x => [x.key.replace('categoryDescription:', ''), x.value])));
+        const descriptions = Object.fromEntries(r.results.map(x => [x.key.replace('categoryDescription:', ''), x.value]));
+        const seo = await env.DB.prepare("SELECT key,value FROM builder_settings WHERE key LIKE 'seo:category:%'").all();
+        for (const row of seo.results || []) {
+          const meta = JSON.parse(row.value);
+          if (typeof meta.description === 'string') descriptions[row.key.slice('seo:category:'.length)] = meta.description;
+        }
+        return json(descriptions);
       }
 
       // Category-level product options (for example frame sizes).
@@ -1643,9 +1652,15 @@ export default {
         }
 
         if (Object.prototype.hasOwnProperty.call(b, 'description')) {
+          const description = sanitizeText(b.description, 10000);
+          const meta = await readSeo(env, 'category', name);
+          meta.description = description;
           await env.DB.prepare(
             'INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
-          ).bind('categoryDescription:' + name, sanitizeText(b.description, 2000)).run();
+          ).bind(seoKey('category', name), JSON.stringify(meta)).run();
+          await env.DB.prepare(
+            'INSERT INTO builder_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
+          ).bind('categoryDescription:' + name, description).run();
         }
 
         if (Object.prototype.hasOwnProperty.call(b, 'sizes')) {

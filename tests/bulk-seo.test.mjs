@@ -33,3 +33,20 @@ test('unknown columns and malformed CSV rejected',()=>{
  assert.throws(()=>planImport('categories',parseTable('category_slug,price\nhoodies,3'),cats));
  assert.throws(()=>parseTable('sku,seo_title\nA,"unfinished'));
 });
+test('category export preserves description, intro and keyword punctuation on reimport',()=>{
+ const meta={description:'Ek box, sab kuch andar.',intro:'Top intro',tags:'gifts, personalised gifts',seo_title:'Gift Boxes'};
+ const records=[{id:'Gift Boxes',name:'Gift Boxes',slug:'gift-boxes',meta}];
+ const row=exportRow('categories',records[0]);
+ assert.equal(row.description,meta.description);assert.equal(row.intro_content,meta.intro);assert.equal(row.keywords,meta.tags);
+ const plan=planImport('categories',parseTable(csvText(schemas.categories,[row])),records);
+ assert.deepEqual(plan[0].diff,[]);
+});
+test('product and page exports round trip saved content and default statuses',()=>{
+ for(const [type,record] of [
+  ['products',{id:'p1',sku:'GW-1',slug:'frame',name:'Frame',meta:{short_description:'A frame',focus_keyword:'frame',key_features:'One\nTwo'}}],
+  ['pages',{id:'about.html',slug:'about',name:'About',meta:{intro_content:'Intro',content:'Body',og_title:'About gifts'}}]
+ ]){
+  const row=exportRow(type,record);
+  assert.deepEqual(planImport(type,parseTable(csvText(schemas[type],[row])),[record])[0].diff,[]);
+ }
+});

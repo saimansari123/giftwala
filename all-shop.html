@@ -210,7 +210,8 @@
         const catFile = CATEGORY_IMAGES[categoryParam];
         if (catImg && catFile) { catImg.src = '/assets/category_cards_148x125/' + catFile; catImg.alt = categoryParam; catImg.style.display = 'block'; }
         else if (catImg) { catImg.style.display = 'none'; }
-        catDesc.textContent = CATEGORY_DESCRIPTIONS[categoryParam] || ('Shop personalised ' + categoryParam.toLowerCase() + ' gifts in Pakistan from GiftWALA, with nationwide delivery and WhatsApp order confirmation.');
+        // The Worker renders the saved category copy in the initial HTML.
+        if (!serverCategory) catDesc.textContent = CATEGORY_DESCRIPTIONS[categoryParam] || ('Shop personalised ' + categoryParam.toLowerCase() + ' gifts in Pakistan from GiftWALA, with nationwide delivery and WhatsApp order confirmation.');
       } else if (searchParam) {
         title.textContent = 'Search: ' + searchParam;
         catHeader.style.display = 'none';

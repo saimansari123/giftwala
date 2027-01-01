@@ -498,6 +498,10 @@ html[data-theme="light"] .btn.primary{background:linear-gradient(135deg,#F2CE68,
         <label>Search indexing<select class="input" id="pageIndex"><option value="index">Index</option><option value="noindex">Noindex</option></select></label>
         <label>Hero image URL<input class="input" id="pageHero"></label>
         <label>Hero image alt text<input class="input" id="pageAlt"></label>
+        <label class="full">Top intro<textarea class="input" id="pageIntro"></textarea></label>
+        <label>Social title<input class="input" id="pageOgTitle"></label>
+        <label>Social description<input class="input" id="pageOgDesc"></label>
+        <label class="full">Social image URL<input class="input" id="pageOgImage"></label>
         <label class="full">Page content<textarea class="input" id="pageBody" rows="10"></textarea><span class="hint">Leave empty to retain the original page. Use ## for headings and - for bullet lines. Separate paragraphs with a blank line.</span></label>
         <label class="full">Product SKUs, separated by commas<input class="input" id="pageProducts"></label>
         <label class="full">FAQs<textarea class="input" id="pageFaqs" rows="4" placeholder="Question | Answer"></textarea></label>
@@ -1059,9 +1063,10 @@ function renderSeoFields(type, fields = {}){
     ['slug','URL slug',180], ['canonical_url','Canonical URL override',1000], ['tags','Tags / keywords',1000],
     ['og_title','Social title',200], ['og_description','Social description',500],
     ['og_image','Social image URL',1000], ['alt_text','Main image alt text',300],
-    ...(type === 'product' ? [['short_description','Short description',500],['image_details','Image alt and caption per line (alt | caption)',6000],['key_features','Key features',3000],
+    ...(type === 'product' ? [['focus_keyword','Focus keyword',300],['short_description','Short description',500],['image_details','Image alt and caption per line (alt | caption)',6000],['key_features','Key features',3000],
       ['specifications','Specifications',3000],['brand','Brand',100],['occasions','Occasions',500],
-      ['recipient','Recipient',500],['related_products','Related product SKUs',1000]]
+      ['recipient','Recipient',500],['related_products','Related product SKUs',1000],['whats_in_the_box','What’s in the box',3000],
+      ['delivery_returns_note','Delivery and returns',3000],['personalisation_instructions','Personalisation instructions',3000]]
       : [['intro','Top intro',5000],['bottom_content','Bottom content',10000],['banner_image','Banner image URL',1000],
          ['banner_alt','Banner alt text',300],['card_alt','Card image alt text',300]]),
     ['faqs','FAQs (one question | answer per line)',6000]
@@ -1071,7 +1076,8 @@ function renderSeoFields(type, fields = {}){
   for (const [key, label, max] of definitions){
     const wrap = document.createElement('label'); wrap.textContent = label;
     const input = document.createElement(max > 500 ? 'textarea' : 'input');
-    input.className = 'input'; input.dataset.seoField = key; input.maxLength = max; input.value = fields[key] || '';
+    input.className = 'input'; input.dataset.seoField = key; input.maxLength = max;
+    input.defaultValue = input.value = fields[key] || '';
     wrap.append(input);
     if (key === 'seo_title' || key === 'meta_description'){
       const count = document.createElement('span'); count.className = 'hint';
@@ -1336,7 +1342,8 @@ async function loadStoreSeo(){
 let contentPages = [], selectedContentPage = '';
 const pageFields = {title:'pageTitle',slug:'pageSlug',seo_title:'pageSeoTitle',meta_description:'pageMeta',
   status:'pageStatus',index_status:'pageIndex',hero_image:'pageHero',hero_alt:'pageAlt',
-  content:'pageBody',products:'pageProducts',faqs:'pageFaqs'};
+  content:'pageBody',products:'pageProducts',faqs:'pageFaqs',intro_content:'pageIntro',
+  og_title:'pageOgTitle',og_description:'pageOgDesc',og_image:'pageOgImage'};
 function showContentPage(file){
   const page = contentPages.find(p => p.file === file);
   if (!page) return;

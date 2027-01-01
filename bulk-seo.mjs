@@ -8,7 +8,7 @@ const maps={
  products:{seo_title:'seo_title',meta_description:'meta_description',focus_keyword:'focus_keyword',canonical_url:'canonical_url',og_title:'og_title',og_description:'og_description',og_image:'og_image',image_alt_text:'alt_text',short_description:'short_description',highlights:'key_features',specifications:'specifications',whats_in_the_box:'whats_in_the_box',delivery_returns_note:'delivery_returns_note',personalisation_instructions:'personalisation_instructions',faqs_json:'faqs',related_skus:'related_products',occasion_tags:'occasions',recipient_tags:'recipient',index_status:'index_status',publish_status:'status'},
  pages:{seo_title:'seo_title',meta_description:'meta_description',intro_content:'intro_content',body_content:'content',hero_image_alt:'hero_alt',og_title:'og_title',og_description:'og_description',og_image:'og_image',featured_skus:'products',faqs_json:'faqs',index_status:'index_status',publish_status:'status'}
 };
-const pipes=new Set(['highlights','specifications','related_skus','occasion_tags','recipient_tags','featured_skus','keywords']);
+const pipes=new Set(['highlights','specifications','related_skus','occasion_tags','recipient_tags','featured_skus']);
 const comma=new Set(['related_skus','featured_skus','occasion_tags','recipient_tags']);
 const clean=v=>String(v??'').trim();
 export function parseTable(text){
@@ -81,6 +81,7 @@ export function planImport(type,table,records,options={}){
    }
    if(col==='seo_title'&&raw.length>60)warnings.push('SEO title exceeds 60 characters');
    if(col==='meta_description'&&raw.length>160)warnings.push('Meta description exceeds 160 characters');
+   if(!next[field] && ((field==='status' && value==='published') || (field==='index_status' && value==='index')))continue;
    const old=clean(next[field]);
    if(!options.overwrite&&old&&raw!=='__CLEAR__')continue;
    if(old!==value){diff.push({field:col,old,value});next[field]=value;}
