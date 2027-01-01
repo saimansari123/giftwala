@@ -1,3 +1,4 @@
+import {handleBulkSeo} from '../bulk-seo-service.mjs';
 import {normalizeListingOptions,resolveListingSelection} from '../listing-options.mjs';
 // SECURITY (2026-11-25) — response headers.
 // Every API response (via json()) and every static-asset response (via
@@ -421,7 +422,7 @@ async function serveContentPage(req, env, url, page) {
   const originalDescription = html.match(/<meta name="description" content="([^"]*)"/i)?.[1];
   html = setSeoHead(html, meta.seo_title || title + ' | GiftWALA', meta.meta_description || originalDescription || title + ' from GiftWALA Pakistan.', canonical);
   if (meta.title) html = html.replace(/<h1[^>]*>[\s\S]*?<\/h1>/i, () => '<h1>' + emailEsc(title) + '</h1>');
-  if (meta.content || meta.products || meta.faqs || !asset.ok) {
+  if (meta.content || meta.intro_content || meta.products || meta.faqs || !asset.ok) {
     let cards = '';
     const skus = String(meta.products || '').split(',').map(x=>x.trim()).filter(Boolean);
     if (skus.length) {
@@ -433,12 +434,14 @@ async function serveContentPage(req, env, url, page) {
       }
     }
     const hero = meta.hero_image ? `<img src="${emailEsc(meta.hero_image)}" alt="${emailEsc(meta.hero_alt || title)}" loading="lazy">` : '';
-    const main = `<main class="page-shell"><h1>${emailEsc(title)}</h1>${hero}${contentParagraphs(meta.content)}<div class="page-grid">${cards}</div></main>`;
+    const main = `<main class="page-shell"><h1>${emailEsc(title)}</h1>${hero}${contentParagraphs(meta.intro_content)}${contentParagraphs(meta.content)}<div class="page-grid">${cards}</div></main>`;
     if(meta.content || meta.products || !asset.ok) {
       html = html.replace(/<main\b[^>]*>[\s\S]*?<\/main>/i, () => main);
       html = html.replace(/<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi, '');
       html = html.replace('</head>', () => breadcrumb([['Home',STORE_ORIGIN+'/'],[title,canonical]]) + '</head>');
     }
+    if(meta.intro_content && !meta.content && !meta.products && asset.ok)
+      html=html.replace(/(<h1[^>]*>[\s\S]*?<\/h1>)/i,(_,h)=>h+contentParagraphs(meta.intro_content));
     // FAQ schema is regenerated alongside the visible questions.
     html = html.replace('</main>', () => faqMarkup(meta.faqs) + '</main>');
   }
@@ -449,6 +452,9 @@ async function serveContentPage(req, env, url, page) {
 }
 
 function faqContent(value) {
+  if(String(value||'').trim().startsWith('[')){
+    try{return JSON.parse(value).filter(x=>x&&typeof x.q==='string'&&typeof x.a==='string');}catch{return [];}
+  }
   return String(value || '').split('\n').map(line => {
     const cut = line.indexOf('|');
     return cut > 0 ? {q: line.slice(0,cut).trim(), a: line.slice(cut+1).trim()} : null;
@@ -463,7 +469,7 @@ function faqMarkup(value) {
       ({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))});
 }
 function listingDetails(meta) {
-  return [['Key features',meta.key_features],['Specifications',meta.specifications]].filter(([,v]) => v)
+  return [['Key features',meta.key_features],['Specifications',meta.specifications],['What’s in the box',meta.whats_in_the_box],['Delivery and returns',meta.delivery_returns_note],['Personalisation',meta.personalisation_instructions]].filter(([,v]) => v)
     .map(([label,v]) => `<section class="shell"><h2>${label}</h2><ul>${String(v).split('\n').filter(Boolean).map(x => '<li>'+emailEsc(x)+'</li>').join('')}</ul></section>`).join('');
 }
 function socialOverrides(html, meta) {
@@ -501,6 +507,7 @@ async function serveProductSeo(req, env, url) {
   `).bind(entry.id).first();
   if (!row) return seoUnavailable('Product not found', req.method);
   const meta = entry.meta;
+  if(meta.status==='draft')return seoUnavailable('Product page not found',req.method);
   const path = cleanProductPath(row, meta);
   const canonical = meta.canonical_url || STORE_ORIGIN + path;
   if (url.pathname !== path) {
@@ -620,7 +627,7 @@ async function serveShopSeo(req, env, url) {
   const category = results.find(({ name, meta }) => isCategory
     ? slug && (categorySeoPath(name, meta) === '/category/' + slug || (meta.previous_slugs || []).includes(slug))
     : name.toLowerCase() === legacyCategory.toLowerCase());
-  if (!category || !seoSlug(category.name)) return seoUnavailable('Category not found', req.method);
+  if (!category || category.meta.status==='draft' || !seoSlug(category.name)) return seoUnavailable('Category not found', req.method);
 
   const path = categorySeoPath(category.name, category.meta);
   if (url.pathname !== path || url.searchParams.has('category')) {
@@ -647,7 +654,7 @@ async function serveShopSeo(req, env, url) {
 
   const store = await storeSeo(env);
   const title = category.meta.seo_title || formatSeoTitle(store.category_title_template, {category:category.name}, `${category.name} | Shop Online in Pakistan | GiftWALA`);
-  const content = category.meta.description || (await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind('categoryDescription:' + category.name).first())?.value;
+  const content = category.meta.description ?? (await env.DB.prepare('SELECT value FROM builder_settings WHERE key=?').bind('categoryDescription:' + category.name).first())?.value;
   const description = category.meta.meta_description || content || store.default_meta_description || `Explore ${category.name.toLowerCase()} from GiftWALA, with delivery across Pakistan.`;
   const canonical = category.meta.canonical_url || STORE_ORIGIN + path;
   const name = emailEsc(category.name);
@@ -674,6 +681,19 @@ async function serveShopSeo(req, env, url) {
   if (extras) html = html.replace(/<\/body>/i, () => extras + '</body>');
   html = verificationTags(socialOverrides(html, {...category.meta, og_image:category.meta.og_image || store.og_image}), store);
   return seoHtml(injectMetaPixel(category.meta.index_status === 'noindex' ? html.replace('</head>', '<meta name="robots" content="noindex,follow"></head>') : html,url.pathname,store), req.method);
+}
+
+async function bulkSeoRecords(env,type) {
+  if(type==='products')return (await productSeoIndex(env)).map(r=>({id:r.id,sku:r.sku,name:r.name,slug:productSlug(r,r.meta),meta:r.meta,storedMeta:r.meta}));
+  if(type==='categories'){
+    const [rows,legacy]=await Promise.all([categorySeoIndex(env),env.DB.prepare("SELECT key,value FROM builder_settings WHERE key LIKE 'categoryDescription:%'").all()]);
+    const descriptions=new Map((legacy.results||[]).map(x=>[x.key.slice('categoryDescription:'.length),x.value]));
+    return rows.map(r=>({id:r.name,name:r.name,slug:r.meta.slug||seoSlug(r.name),storedMeta:r.meta,
+      meta:{...r.meta,description:r.meta.description??descriptions.get(r.name)??''}}));
+  }
+  if(type==='pages')return (await pageSettings(env)).map(p=>({id:p.file,name:p.meta.title||p.title,
+    slug:p.meta.slug||p.file.replace(/\.html$/,''),meta:p.meta,storedMeta:p.meta}));
+  return [];
 }
 
 export default {
@@ -761,8 +781,8 @@ export default {
       const urls = new Set(staticUrls.filter(path => !contentFiles.has(path)).map(path => `${STORE_ORIGIN}/${path}`));
       for (const page of pages) if (page.meta.status !== 'draft' && page.meta.index_status !== 'noindex')
         urls.add(STORE_ORIGIN + pagePath(page));
-      for (const { name, meta } of categories) if (seoSlug(name) && meta.index_status !== 'noindex') urls.add(meta.canonical_url || STORE_ORIGIN + categorySeoPath(name, meta));
-      for (const row of products) if (row.sku && row.meta.index_status !== 'noindex') urls.add(row.meta.canonical_url || STORE_ORIGIN + cleanProductPath(row, row.meta));
+      for (const { name, meta } of categories) if (seoSlug(name) && meta.status!=='draft' && meta.index_status !== 'noindex') urls.add(meta.canonical_url || STORE_ORIGIN + categorySeoPath(name, meta));
+      for (const row of products) if (row.sku && row.meta.status!=='draft' && row.meta.index_status !== 'noindex') urls.add(row.meta.canonical_url || STORE_ORIGIN + cleanProductPath(row, row.meta));
       const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...urls].map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
       return new Response(req.method === 'HEAD' ? null : xml, {headers:{'content-type':'application/xml; charset=UTF-8','cache-control':'no-store, no-cache, must-revalidate','cdn-cache-control':'no-store',...SECURITY_HEADERS}});
     }
@@ -1135,6 +1155,10 @@ export default {
         }])));
       }
 
+      if(url.pathname==='/api/admin/bulk-seo' && ['GET','POST'].includes(req.method)){
+        const check=await admin(req,env);if(check)return check;
+        return handleBulkSeo(req,env,type=>bulkSeoRecords(env,type));
+      }
       if (url.pathname === '/api/admin/redirects' && ['GET','PATCH'].includes(req.method)) {
         const check=await admin(req,env); if(check)return check;
         if(req.method==='GET')return json(await readSeo(env,'store','redirects'));
@@ -1180,7 +1204,7 @@ export default {
           return json({message:'Invalid page slug'},400);
         if (slug && pages.some(p => p.file !== page.file && p.meta.slug === slug))
           return json({message:'Page slug already used'},409);
-        const meta = {};
+        const meta = {...page.meta};
         for (const [key,max] of Object.entries({title:200,seo_title:200,meta_description:500,slug:150,
           content:30000,hero_image:1000,hero_alt:300,products:3000,faqs:6000,og_title:200,og_description:500,og_image:1000}))
           meta[key] = String(input[key] || '').trim().slice(0,max);
@@ -1220,7 +1244,7 @@ export default {
           ((type === 'product' ? productSlug(r, r.meta) : (r.meta.slug || seoSlug(r.name))) === slug ||
            (r.meta.previous_slugs || []).includes(slug))))
           return json({ message: 'This URL slug is already in use' }, 409);
-        const fields = {};
+        const fields = {...prior};
         for (const [key, max] of Object.entries({seo_title: 200, meta_description: 500, tags: 1000,
           og_title: 200, og_description: 500, og_image: 1000, alt_text: 300, image_details: 6000, short_description: 500,
           key_features: 3000, specifications: 3000, faqs: 6000, brand: 100, occasions: 500,
